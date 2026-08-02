@@ -170,6 +170,26 @@ app.post('/api/key_login/', rateLimit, upload.none(), (req, res) => {
     res.status(500).send('Internal error');
   }
 });
+app.post('/api/guest_login/', rateLimit, upload.none(), (req, res) => {
+  try {
+    let user = null;
+    for (let attempt = 0; attempt < 5 && !user; attempt++) {
+      const username = 'Guest-' + Math.random().toString(36).slice(2, 8);
+      try {
+        user = db.createUser({ google_id: null, username, mail: null });
+      } catch (e) {
+        if (!(e.message && e.message.includes('UNIQUE'))) throw e;
+      }
+    }
+    if (!user) return encodedResponse(res, { code: 500, a: 'Could not create guest.' });
+ 
+    const data = db.formatUserResponse(user, getActiveServers());
+    return encodedResponse(res, { code: 200, data });
+  } catch (err) {
+    console.error('[/api/guest_login]', err);
+    res.status(500).send('Internal error');
+  }
+});
 
 // ─── POST /api/start_game/ ────────────────────────────────────────────────
 
