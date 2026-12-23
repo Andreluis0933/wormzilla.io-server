@@ -54,8 +54,8 @@ module.exports = {
   // absolute speeds to both look like "one segment-length per tick", which a
   // fixed BASE_SPEED constant could never satisfy for both sizes at once.
   // These are now multipliers on the worm's own current jb, not fixed units:
-  BASE_SPEED_FACTOR: 2.5,   // 1.0x jb per tick = head advances exactly one segment-spacing
-  BOOST_SPEED_FACTOR: 5,  // 2x jb per tick while boosting
+  BASE_SPEED_FACTOR: 1,   // 1.0x jb per tick = head advances exactly one segment-spacing
+  BOOST_SPEED_FACTOR: 2,  // 2x jb per tick while boosting
   BOOST_COST: 0.003,
   
   // Worm
