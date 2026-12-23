@@ -27,7 +27,7 @@ function getActiveServers() {
   return [
     {
       a: 'Local',
-      b: `ws://localhost:${cfg.WS_PORT}`,
+      b:       b: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',,
       c: getPlayerCount(),
       d: 'sg',
       e: 'as',
@@ -208,7 +208,7 @@ app.post('/api/start_game/', upload.none(), (req, res) => {
 
     return res.json({
       code: 200,
-      url: `ws://localhost:${cfg.WS_PORT}`,
+      url:       url: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',,
       v: 4,
       t: Date.now(),
     });
@@ -365,11 +365,11 @@ async function startServer() {
   await db.init();
   console.log('[DB] Database initialized');
 
-  app.listen(HTTP_PORT, () => {
+    const server = app.listen(HTTP_PORT, () => {
     console.log(`[HTTP] Server listening on http://localhost:${HTTP_PORT}`);
   });
 
-  startGameServer(Number(WS_PORT));
+    startGameServer(server);;
 }
 
 startServer().catch(err => {
