@@ -75,7 +75,7 @@ class Player {
     this.id = genPlayerId();    // int16 game ID
     this.username = username;
     this.role = role || 0;
-    this.skin_id = skin_id || 1;
+    this.skin_id = skin_id || 0;
     this.eyes_id = eyes_id || 0;
     this.mouth_id = mouth_id || 0;
     this.hat_id = hat_id || 0;
