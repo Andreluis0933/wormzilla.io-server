@@ -54,10 +54,10 @@ module.exports = {
   // absolute speeds to both look like "one segment-length per tick", which a
   // fixed BASE_SPEED constant could never satisfy for both sizes at once.
   // These are now multipliers on the worm's own current jb, not fixed units.
-  // Both are 1.5x the original values (1 and 2) for a 50% faster walk; the
-  // client's IK/interpolation absorbs the extra per-tick head delta.
-  BASE_SPEED_FACTOR: 1.5, // 1.5x jb per tick (was 1x)
-  BOOST_SPEED_FACTOR: 3,  // 3x jb per tick while boosting (was 2x)
+  // Both are 1.5x the previous values (1.5 and 3) for another 50% faster walk;
+  // the client's IK/interpolation absorbs the extra per-tick head delta.
+  BASE_SPEED_FACTOR: 2.25, // 2.25x jb per tick (was 1.5x)
+  BOOST_SPEED_FACTOR: 4.5, // 4.5x jb per tick while boosting (was 3x)
   BOOST_COST: 0.003,
   
   // Worm
