@@ -11,6 +11,7 @@ module.exports = {
   WORLD_SIZE: 1000,
   WORLD_HALF: 500,
   MAX_PLAYERS: 320,
+  BOT_COUNT: 15,       // server-controlled worms that eat, die and respawn (see bots.js)
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
   
   // Food
