@@ -273,7 +273,7 @@ function updatePlayerMovement(player) {
   // Normalize to [-π, π]
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
-  const turnRate = 0.30;
+  const turnRate = 0.60;
   player.angle += diff * turnRate;
 
   // Speed scales with the worm's own current segment spacing (jb), not a
