@@ -5,12 +5,14 @@ const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
 const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId } = require('./worldState');
 const { checkFoodCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
+const { BotManager } = require('./bots');
 const db = require('./database');
 
 // ─── Global instances ──────────────────────────────────────────────────────
 
 let wss = null;
 const world = new WorldState();
+const bots = new BotManager(world);
 
 // Wall-clock timestamp of the previous gameTick(), used to compute the real
 // elapsed milliseconds between broadcasts for buildUpdatePacket()'s delta-time
@@ -86,6 +88,7 @@ function startGameServer(server) {
 
   // ─── Game Loop ─────────────────────────────────────────────────────────
 
+  bots.start();
   setInterval(gameTick, cfg.TICK_RATE);
 
   console.log(`[GameServer] WebSocket listening on port `);
@@ -134,7 +137,10 @@ function handleMessage(ws, data) {
 function handleJoin(ws, reader) {
   clearTimeout(ws._joinTimeout);
 
-  if (world.players.size >= cfg.MAX_PLAYERS) {
+  // Bots occupy world slots but must not eat into the real-player limit.
+  let realPlayers = 0;
+  for (const p of world.players.values()) if (!p.isBot) realPlayers++;
+  if (realPlayers >= cfg.MAX_PLAYERS) {
     ws.close(4000, 'Server full');
     return;
   }
@@ -223,6 +229,9 @@ function handlePlayerDisconnect(player) {
 // ─── Game Tick ─────────────────────────────────────────────────────────────
 
 function gameTick() {
+  // Bots pick their angle/boost before movement consumes it this tick.
+  bots.update();
+
   world.tickNumber++;
   world.worldTime += cfg.TICK_RATE;
 
@@ -357,10 +366,12 @@ function processKills(kills) {
       } catch {}
     }
 
-    // Close WS
-    try {
-      victim.ws.close(1000, 'dead');
-    } catch {}
+    // Close WS (bots have none)
+    if (victim.ws) {
+      try {
+        victim.ws.close(1000, 'dead');
+      } catch {}
+    }
   }
 }
 
