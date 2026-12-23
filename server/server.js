@@ -27,7 +27,7 @@ function getActiveServers() {
   return [
     {
       a: 'Local',
-      b:       b: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',,
+      b: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',
       c: getPlayerCount(),
       d: 'sg',
       e: 'as',
@@ -208,7 +208,7 @@ app.post('/api/start_game/', upload.none(), (req, res) => {
 
     return res.json({
       code: 200,
-      url:       url: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',,
+      url: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',
       v: 4,
       t: Date.now(),
     });
