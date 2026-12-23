@@ -238,7 +238,7 @@ function gameTick() {
   // 1. Process inputs & update positions
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
-    updatePlayerMovement(player);
+    updatePlayerMovement(player, dt);
   }
 
   // 2. Check collisions
@@ -266,15 +266,22 @@ function gameTick() {
 
 // ─── Movement ──────────────────────────────────────────────────────────────
 
-function updatePlayerMovement(player) {
-  // Smooth angle
+function updatePlayerMovement(player, dt) {
+  // Smooth angle toward the pointer. turnRate is the per-input-step factor:
+  // the client sends a fresh pointer angle every 20ms (fr() in
+  // 0tEwHoKWpm.js). Applying that factor only once per 95ms tick made the
+  // worm take ~600ms to settle on the pointer, so it is converted to the
+  // equivalent per-tick alpha over the tick's real elapsed time. This only
+  // affects how fast the worm rotates, not how fast it walks (see below).
   const target = player.inputAngle;
   let diff = target - player.angle;
   // Normalize to [-π, π]
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
-  const turnRate = 0.60;
-  player.angle += diff * turnRate;
+  const turnRate = 0.30;
+  const INPUT_STEP_MS = 20;
+  const turnAlpha = 1 - Math.pow(1 - turnRate, dt / INPUT_STEP_MS);
+  player.angle += diff * turnAlpha;
 
   // Speed scales with the worm's own current segment spacing (jb), not a
   // fixed constant -- see the long comment on BASE_SPEED_FACTOR in config.js
