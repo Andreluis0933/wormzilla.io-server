@@ -49,8 +49,8 @@ function getPlayerCount() {
 
 // ─── Start WebSocket Server ────────────────────────────────────────────────
 
-function startGameServer(port) {
-  wss = new WebSocket.Server({ port });
+function startGameServer(server) {
+  wss = new WebSocket.Server({ server });
 
   wss.on('connection', (ws, req) => {
     ws.binaryType = 'nodebuffer';
@@ -88,7 +88,7 @@ function startGameServer(port) {
 
   setInterval(gameTick, cfg.TICK_RATE);
 
-  console.log(`[GameServer] WebSocket listening on port ${port}`);
+  console.log(`[GameServer] WebSocket listening on port `);
 }
 
 // ─── Message Handler ───────────────────────────────────────────────────────
