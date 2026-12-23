@@ -583,7 +583,7 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
     let flags = 0;
     if (evt.killer) flags |= 0x01;
     if (evt.headshot) flags |= 0x02;
-    if (evt.killer) flags |= 0x04;
+    if (evt.killer` && evt.killer.role >= 1`) flags |= 0x04;
     w.writeUint8(flags);
     if (evt.killer) w.writeInt16(evt.killer.id);
   }
