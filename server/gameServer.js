@@ -160,14 +160,14 @@ function handleJoin(ws, reader) {
 
   let username = 'Guest';
   let userId = null;
-  let resolvedRole = role;
+  let resolvedRole = 0;
   if (tokenStr) {
     try {
       const user = db.findByToken(tokenStr);
       if (user && !user.is_banned) {
         username = user.username || 'Guest';
         userId   = user.user_id;
-        resolvedRole = user.role ?? role;
+        resolvedRole = user.role ?? 0;
       }
     } catch {}
   }
