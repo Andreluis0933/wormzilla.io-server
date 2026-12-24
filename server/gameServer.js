@@ -27,6 +27,13 @@ const DEATH_OPCODE = 5;
 // 0tEwHoKWpm.js); this is only a safety net if that never happens.
 const DEATH_CLOSE_GRACE_MS = 8000;
 
+// Players that already got opcode 5 but whose socket is still open. They keep
+// receiving a frozen copy of their last position every tick until they close.
+// Without this the client's renderer keeps extrapolating from the last packet
+// while it waits to show the result screen, so the worm visibly slid far past
+// the wall for ~3 seconds.
+const dyingPlayers = new Set();
+
 // Pending session tokens: token -> { userId, expiresAt }
 const pendingSessions = new Map();
 
@@ -78,6 +85,7 @@ function startGameServer(server) {
     ws.on('close', () => {
       if (ws._deathTimer) clearTimeout(ws._deathTimer);
       if (ws._player) {
+        dyingPlayers.delete(ws._player);
         handlePlayerDisconnect(ws._player);
       }
     });
@@ -270,6 +278,7 @@ function gameTick() {
 
   // 5. Broadcast
   broadcastUpdate(dt);
+  broadcastFrozen(dt);
 
   // 6. Clear events
   world.clearEvents();
@@ -369,10 +378,23 @@ function processKills(kills) {
 
 function notifyDeath(player) {
   if (!player.ws) return;
+
+  // Wall deaths are detected after the head already stepped past the radius;
+  // clamp the frozen position to the border so the client stops exactly on the
+  // wall instead of a couple of units outside it.
+  const r = Math.hypot(player.headX, player.headY);
+  if (r > cfg.WORLD_HALF) {
+    const k = cfg.WORLD_HALF / r;
+    player.headX *= k;
+    player.headY *= k;
+  }
+
   try {
     if (player.ws.readyState === WebSocket.OPEN) {
       player.ws.send(Buffer.from([DEATH_OPCODE]));
+      dyingPlayers.add(player);
       player.ws._deathTimer = setTimeout(() => {
+        dyingPlayers.delete(player);
         try { player.ws.close(1000, 'dead'); } catch {}
       }, DEATH_CLOSE_GRACE_MS);
       if (player.ws._deathTimer.unref) player.ws._deathTimer.unref();
@@ -380,6 +402,45 @@ function notifyDeath(player) {
     }
   } catch {}
   try { player.ws.close(1000, 'dead'); } catch {}
+}
+
+// Minimal update carrying only the dead player's own head/length, with every
+// event section empty. Keeps the client's interpolation window advancing (so
+// it cannot extrapolate) while the head stays put.
+function buildFrozenPacket(player, dt) {
+  const w = new BinaryWriter(64);
+  w.writeUint8(1);
+  w.writeInt16(Math.min(32767, dt));
+  w.writeVarInt(0);  // spawns
+  w.writeVarInt(0);  // grow pulses
+  w.writeVarInt(0);  // eaten food
+  w.writeVarInt(0);  // new players
+  w.writeVarInt(0);  // kills
+  w.writeVarInt(0);  // worm positions
+  w.writeUint8(0);   // invisible worms
+  w.writeVarInt(0);  // ability charge updates
+  w.writeVarInt(0);  // server dots
+  w.writeUint8(0);   // leaderboard
+  w.writeInt8(0x02); // flags: kb follows
+  w.writeFloat32(player.kb);
+  w.writeFloat32(player.headX);
+  w.writeFloat32(player.headY);
+  w.writeFloat32(0); // food nearby x
+  w.writeFloat32(0); // food nearby y
+  w.writeVarInt(0);  // active abilities
+  w.writeVarInt(0);  // trailing
+  return w.toBuffer();
+}
+
+function broadcastFrozen(dt) {
+  if (dyingPlayers.size === 0) return;
+  for (const p of dyingPlayers) {
+    if (!p.ws || p.ws.readyState !== WebSocket.OPEN) {
+      dyingPlayers.delete(p);
+      continue;
+    }
+    try { p.ws.send(buildFrozenPacket(p, dt)); } catch { dyingPlayers.delete(p); }
+  }
 }
 
 // ─── Broadcast ─────────────────────────────────────────────────────────────
