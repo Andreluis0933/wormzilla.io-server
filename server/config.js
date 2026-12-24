@@ -1,5 +1,14 @@
 'use strict';
 
+// Env values pasted into dashboards often carry a trailing newline or wrapping
+// quotes; both break OAuth/DB credentials in confusing ways.
+function envValue(name) {
+  return String(process.env[name] || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
+
 module.exports = {
   // Server
   HTTP_PORT: 3000,
@@ -138,11 +147,14 @@ module.exports = {
   TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', // Replace with real secret
   TURNSTILE_VERIFY_URL: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
 
-  // Discord OAuth2 (set these as environment variables on the host)
-  DISCORD_CLIENT_ID: process.env.DISCORD_CLIENT_ID || '',
-  DISCORD_CLIENT_SECRET: process.env.DISCORD_CLIENT_SECRET || '',
-  // Optional override; defaults to <request origin>/api/auth/discord/callback
-  DISCORD_REDIRECT_URI: process.env.DISCORD_REDIRECT_URI || '',
+  // Discord OAuth2 (set these as environment variables on the host).
+  // trim() + quote stripping: a pasted secret with a trailing newline or
+  // surrounding quotes makes Discord answer invalid_client even though the
+  // value "looks" right in the dashboard.
+  DISCORD_CLIENT_ID: envValue('DISCORD_CLIENT_ID'),
+  DISCORD_CLIENT_SECRET: envValue('DISCORD_CLIENT_SECRET'),
+  // Optional override; defaults to <RENDER_EXTERNAL_URL or request origin>/api/auth/discord/callback
+  DISCORD_REDIRECT_URI: envValue('DISCORD_REDIRECT_URI'),
   
   // Token
   TOKEN_EXPIRE_DAYS: 30,

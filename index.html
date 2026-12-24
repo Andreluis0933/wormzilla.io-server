@@ -14,7 +14,7 @@
     content="Play Wormzilla.io – multiplayer snake game in your browser. Eat bugs, sweets and energy orbs, unlock skins, and dominate the leaderboard." />
   <meta name="keywords"
     content="wormzilla, wormzilla.io, wormate, wormateio, io game, snake game, worm game, mmo, multiplayer, online game" />
-  <link rel="canonical" href="https://wormzilla.io/" />
+  <link rel="canonical" href="__BASE_URL__/" />
  
   <!-- Google image preview permission -->
   <meta name="robots" content="max-image-preview:large" />
@@ -24,7 +24,7 @@
   <meta property="og:description" content="Grow, unlock skins, and fight for the leaderboard in Wormzilla.io!" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Wormzilla.io" />
-  <meta property="og:url" content="https://wormzilla.io/" />
+  <meta property="og:url" content="__BASE_URL__/" />
  
   <meta property="og:image" content="https://wormzilla.io/img/og-share-img-3.png" />
   <meta property="og:image:secure_url" content="https://wormzilla.io/img/og-share-img-3.png" />
@@ -61,7 +61,7 @@
     "@context": "https://schema.org",
     "@type": "VideoGame",
     "name": "Wormzilla.io",
-    "url": "https://wormzilla.io/",
+    "url": "__BASE_URL__/",
     "image": "https://wormzilla.io/img/og-share-img-3.png",
     "description": "Browser-based multiplayer snake game. Eat bugs and energy, unlock skins, climb the leaderboard.",
     "genre": ["Multiplayer", "MMO", "Snake Game", "Arcade"],
@@ -442,6 +442,16 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
                   <div class="ha-hint">
                     Sign in to sync skins &amp; progress.
                   </div>
+                  <div class="ha-hint" style="font-size:12px;line-height:1.45;margin-top:6px;">
+                    Wormzilla is a free browser game. Google sign-in happens on google.com and Discord sign-in
+                    happens on <strong>discord.com</strong>. We never ask for your password, Discord token or 2FA
+                    code. By continuing you agree to our
+                    <a href="/terms.html" target="_blank" rel="noopener"
+                      style="color:#8ab4f8;text-decoration:underline;">Terms</a> and
+                    <a href="/privacy.html" target="_blank" rel="noopener"
+                      style="color:#8ab4f8;text-decoration:underline;">Privacy Policy</a>.
+                    <a href="/about.html" style="color:#8ab4f8;text-decoration:underline;">About</a>
+                  </div>
                 </div>
                 <div id="wzKeyLogin" class="wz-nc">
                   <div class="wz-nc-dim" data-close></div>
@@ -453,24 +463,25 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
                             d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3L15.5 7.5z" />
                         </svg>
                       </div>
-                      <h3>Login with Key</h3>
+                      <h3>Developer access</h3>
                       <button class="wz-nc-x" id="closeKeyLogin">&times;</button>
                     </div>
  
                     <div class="wz-nc-body">
-                      <label class="wz-nc-lab" for="loginKeyInput">Access Key</label>
-                      <input id="loginKeyInput" class="wz-nc-field" placeholder="Enter your secret key" />
+                      <label class="wz-nc-lab" for="loginKeyInput">Developer key (not a password)</label>
+                      <input id="loginKeyInput" class="wz-nc-field" placeholder="Developer-only key" />
  
                       <div class="wz-nc-warning"
                         style="font-size: 0.85em; color: #ffcc00; margin-top: 5px; margin-bottom: 10px;">
-                        This login is for development purposes only. If you are a player, sign in with google.
+                        Staff-only diagnostics tool for Wormzilla. We never ask for your password, Discord token
+                        or 2FA code. If any page asks you for a password, it is not us.
                       </div>
  
                       <div class="wz-nc-error" id="keyLoginError" style="display:none;">Invalid key. Please try again.
                       </div>
  
                       <button class="wz-nc-submit" id="btnKeyLogin">
-                        Login Now
+                        Unlock
                       </button>
                     </div>
                   </div>
@@ -1428,9 +1439,10 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
         <footer class="site-footer">
           <div class="footer-inner">
             <div class="foot-left">
-              © 2024 WORMZILLA.io — All rights reserved
+              © 2026 WORMZILLA.io — All rights reserved
             </div>
             <div class="foot-links">
+              <a href="/about.html" target="_blank" class="foot-link">About</a>
               <a href="/privacy.html" target="_blank" class="foot-link">Privacy Policy</a>
               <a href="/terms.html" target="_blank" class="foot-link">Terms of Use</a>
             </div>
@@ -1772,7 +1784,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
  
  
-  <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script type="text/javascript" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>s
+  <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script type="text/javascript" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
   <script type="text/javascript" src="/js/0tEwHoKWpm.js?a=59"></script>
   <script>
 (function(){
@@ -1786,7 +1798,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
     el.textContent=msg;
     el.className="ha-error active";
   }
-  // Leaves the ?discord_key=... URL behind. This must be a real navigation
+  // Leaves the #discord_key=... URL behind. This must be a real navigation
   // (location.replace), not history.replaceState()+location.reload():
   // in-app browsers/WebViews can block replaceState, and reloading while the
   // key is still in the URL re-runs this script forever (the callback's state
@@ -1797,8 +1809,9 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
   }
 
   var p=new URLSearchParams(location.search);
+  var hp=new URLSearchParams((location.hash||"").replace(/^#/,""));
   var err=p.get("discord_error");
-  var key=p.get("discord_key")||readCookie("wz_dk");
+  var key=p.get("discord_key")||hp.get("discord_key")||readCookie("wz_dk");
 
   if(err){
     var msgs={
@@ -1809,7 +1822,10 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
       server:"Discord sign-in is unavailable right now. Please try again.",
       banned:"This Discord account is banned."
     };
-    showError(msgs[err]||msgs.server);
+    var reason=(p.get("discord_reason")||"").replace(/[^a-z0-9_]/g,"").slice(0,40);
+    var text=msgs[err]||msgs.server;
+    if(err==="token"&&reason) text+=" (reason: "+reason+")";
+    showError(text);
     // Drop the parameter from the address bar but keep this page (and the
     // message) on screen. No key means no handoff, so this cannot loop.
     try{history.replaceState(null,"",location.pathname);}catch(e){}

@@ -3,6 +3,7 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 
@@ -22,9 +23,83 @@ const app = express();
 app.set('trust proxy', true);
 const upload = multer({ storage: multer.memoryStorage() });
 
-// Serve static files from parent directory (client files)
+// Serve client files from the repository root. The server sources, the
+// SQLite database and the .git directory live under this same root, so they
+// are blocked before static serving (they were downloadable at
+// /server/db/game.db.bin and /.git/config before this guard).
 const CLIENT_ROOT = path.join(__dirname, '..');
-app.use(express.static(CLIENT_ROOT));
+const INDEX_TEMPLATE = fs.readFileSync(path.join(CLIENT_ROOT, 'index.html'), 'utf8');
+
+function publicBaseUrl(req) {
+  return `${req.protocol}://${req.get('host')}`;
+}
+
+function discordRedirectUri(req) {
+  const fixed = (cfg.DISCORD_REDIRECT_URI || '').trim();
+  if (fixed) return fixed;
+  // Prefer Render's canonical URL over the request Host header: the Host can
+  // differ between the authorize click and the callback (custom domain, www,
+  // mobile in-app browser), and Discord rejects the code exchange unless the
+  // redirect_uri is byte-for-byte the one used to authorize.
+  const render = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (render) return `${render.startsWith('http') ? render : `https://${render}`}/api/auth/discord/callback`;
+  return `${publicBaseUrl(req)}/api/auth/discord/callback`;
+}
+
+// Basic hardening headers. No CSP: the page intentionally loads Google Ads,
+// Fonts, Paddle and Turnstile and uses inline scripts.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  next();
+});
+
+app.use((req, res, next) => {
+  let decoded;
+  try { decoded = decodeURIComponent(req.path); } catch { return res.status(400).type('text').send('Bad request'); }
+  const norm = path.posix.normalize(decoded).toLowerCase();
+  const segments = norm.split('/');
+  // Any dotfile segment is private, except .well-known (SEO/ACME files).
+  const hasDotfile = segments.some((s) => s.startsWith('.') && s !== '.' && s !== '..' && s !== '.well-known');
+  if (hasDotfile || norm === '/server' || norm.startsWith('/server/')) {
+    return res.status(404).type('text').send('Not found');
+  }
+  next();
+});
+
+// index.html and the legal pages are served through a tiny template so the
+// canonical/og:url tags match the host that is actually serving the site (no
+// claiming wormzilla.io from an onrender.com URL, which reads as
+// impersonation).
+const PUBLIC_PAGES = {
+  '/index.html': INDEX_TEMPLATE,
+  '/about.html': fs.readFileSync(path.join(CLIENT_ROOT, 'about.html'), 'utf8'),
+  '/privacy.html': fs.readFileSync(path.join(CLIENT_ROOT, 'privacy.html'), 'utf8'),
+  '/terms.html': fs.readFileSync(path.join(CLIENT_ROOT, 'terms.html'), 'utf8'),
+};
+const pageCache = new Map();
+function sendPage(req, res, pagePath) {
+  const template = PUBLIC_PAGES[pagePath] || INDEX_TEMPLATE;
+  const base = publicBaseUrl(req);
+  const cacheKey = `${base}|${pagePath}`;
+  let html = pageCache.get(cacheKey);
+  if (!html) {
+    html = template.split('__BASE_URL__').join(base);
+    if (pageCache.size > 64) pageCache.clear();
+    pageCache.set(cacheKey, html);
+  }
+  res.set('Cache-Control', 'no-cache');
+  res.type('html').send(html);
+}
+
+app.get('/', (req, res) => sendPage(req, res, '/index.html'));
+app.get('/index.html', (req, res) => sendPage(req, res, '/index.html'));
+app.get('/about.html', (req, res) => sendPage(req, res, '/about.html'));
+app.get('/privacy.html', (req, res) => sendPage(req, res, '/privacy.html'));
+app.get('/terms.html', (req, res) => sendPage(req, res, '/terms.html'));
+app.use(express.static(CLIENT_ROOT, { index: false }));
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -217,10 +292,53 @@ const DISCORD_STATE_REPLAY_MS = 60 * 1000;
 const discordCodeExchanges = new Map();
 const DISCORD_CODE_TTL_MS = 5 * 60 * 1000;
 
-function discordRedirectUri(req) {
-  return cfg.DISCORD_REDIRECT_URI ||
-    `${req.protocol}://${req.get('host')}/api/auth/discord/callback`;
+// Non-secret diagnostic shown on the error page and in the logs, so the real
+// Discord failure (invalid_client, invalid_grant, ...) is visible without
+// exposing the client secret, the code, or the token.
+function discordFailureReason(t) {
+  if (t.reason === 'network') return 'network';
+  if (t.error && t.error !== 'unknown_error') {
+    return String(t.error).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'unknown_error';
+  }
+  const m = String(t.message || '').toLowerCase();
+  const fields = Array.isArray(t.fields) ? t.fields : [];
+  if (fields.includes('client_id') || /snowflake|client_id/.test(m)) return 'client_id_invalid';
+  if (fields.includes('client_secret') || /client_secret/.test(m)) return 'client_secret_invalid';
+  if (fields.includes('redirect_uri') || /redirect_uri|well formed url/.test(m)) return 'redirect_uri_invalid';
+  if (fields.includes('code') || /\bcode\b/.test(m)) return 'code_invalid';
+  return `http_${t.status || 0}`;
 }
+
+function discordFailureHint(t, redirectUri) {
+  if (t.reason === 'network') return 'The host could not reach discord.com (DNS/firewall/outage).';
+  const m = String(t.message || '').toLowerCase();
+  const fields = Array.isArray(t.fields) ? t.fields : [];
+  if (fields.includes('client_id') || /snowflake/.test(m)) {
+    return 'DISCORD_CLIENT_ID is not a valid Discord Application ID. Copy the numeric Application ID from the Developer Portal; the secret belongs in DISCORD_CLIENT_SECRET, not in the ID field.';
+  }
+  if (fields.includes('client_secret') || /client_secret/.test(m)) {
+    return 'DISCORD_CLIENT_SECRET is wrong or was reset. Copy the current secret from the Discord Developer Portal into the Render env var.';
+  }
+  if (fields.includes('redirect_uri') || /redirect_uri|well formed url/.test(m)) {
+    return `The redirect_uri is malformed or not registered. Add exactly "${redirectUri}" (full https URL, no quotes/spaces) under OAuth2 > Redirects in the Discord Developer Portal.`;
+  }
+  if (t.error === 'invalid_client') return 'DISCORD_CLIENT_ID or DISCORD_CLIENT_SECRET is wrong/rotated. Copy both from the Discord Developer Portal into Render env vars.';
+  if (t.error === 'invalid_grant' && /redirect/i.test(t.description || t.message || '')) return `The redirect_uri is not registered for this app. Add exactly "${redirectUri}" under OAuth2 > Redirects in the Discord Developer Portal.`;
+  if (t.error === 'invalid_grant') return 'The authorization code was already redeemed or expired, or the redirect_uri differs from the authorize call.';
+  if (t.error === 'invalid_request') return 'A required OAuth2 parameter is missing or malformed.';
+  return 'See https://discord.com/developers/docs/topics/oauth2#authorization-code-grant.';
+}
+
+app.get('/api/auth/discord/status', rateLimit, (req, res) => {
+  const redirectUri = discordRedirectUri(req);
+  res.json({
+    configured: !!(cfg.DISCORD_CLIENT_ID && cfg.DISCORD_CLIENT_SECRET),
+    redirect_uri: redirectUri,
+    redirect_source: cfg.DISCORD_REDIRECT_URI
+      ? 'DISCORD_REDIRECT_URI'
+      : (process.env.RENDER_EXTERNAL_URL ? 'RENDER_EXTERNAL_URL' : 'request_host'),
+  });
+});
 
 app.get('/api/auth/discord', (req, res) => {
   if (!cfg.DISCORD_CLIENT_ID || !cfg.DISCORD_CLIENT_SECRET) {
@@ -296,7 +414,16 @@ app.get('/api/auth/discord/callback', async (req, res) => {
 
     const tokenData = await redeemDiscordCode(code, entry.redirectUri);
     if (!tokenData.ok) {
-      return res.redirect('/?discord_error=token');
+      const reason = discordFailureReason(tokenData);
+      console.error('[Discord] token exchange failed', {
+        reason,
+        http_status: tokenData.status,
+        error: tokenData.error,
+        error_description: tokenData.description,
+        redirect_uri: entry.redirectUri,
+        hint: discordFailureHint(tokenData, entry.redirectUri),
+      });
+      return res.redirect(`/?discord_error=token&discord_reason=${encodeURIComponent(reason)}`);
     }
 
     const du = await fetchDiscordUser(tokenData.token.access_token);
@@ -340,7 +467,11 @@ app.get('/api/auth/discord/callback', async (req, res) => {
         httpOnly: false,
       });
     } catch { /* cookies blocked: the query parameter still works */ }
-    return res.redirect(`/?discord_key=${encodeURIComponent(token)}`);
+    // The session token goes in the URL fragment, not the query string: a
+    // fragment is never sent to the server, so the token stays out of access
+    // logs and Referer headers. The short-lived cookie is the fallback for
+    // browsers/WebViews that drop fragments.
+    return res.redirect(`/#discord_key=${encodeURIComponent(token)}`);
   } catch (err) {
     console.error('[/api/auth/discord/callback]', err);
     return res.redirect('/?discord_error=server');
@@ -495,13 +626,28 @@ app.post('/api/buy-property/:token', upload.none(), (req, res) => {
     if (!user) return res.status(401).send('Unauthorized');
 
     const itemId = parseInt(req.query.id, 10);
-    const itemType = req.query.type;
+    const itemType = String(req.query.type || '').toLowerCase();
+
+    // itemType used to be interpolated straight into the column name
+    // (`owned_${itemType}s`), which is SQL injection through an authenticated
+    // endpoint. Map it to the real columns instead.
+    const OWNED_COLUMNS = {
+      skin: 'owned_skins',
+      hat: 'owned_hats',
+      eye: 'owned_eyes',
+      mouth: 'owned_mouths',
+      glasses: 'owned_glasses',
+      glasse: 'owned_glasses',
+    };
+    const ownedKey = OWNED_COLUMNS[itemType];
+    if (!ownedKey || !Number.isInteger(itemId)) {
+      return res.status(400).send('Unknown item');
+    }
 
     // Simplified: allow purchase if coins >= price
     // In production, look up price from registry
     const price = 0; // TODO: parse from registry
 
-    const ownedKey = `owned_${itemType}s`;
     const owned = db.safeJson(user[ownedKey] || '[]', []);
     if (!owned.includes(String(itemId))) owned.push(String(itemId));
 
@@ -521,10 +667,14 @@ app.get('/ads', (req, res) => {
   res.status(200).send('');
 });
 
-// ─── Catch-all: serve index.html ──────────────────────────────────────────
+// ─── Catch-all: 404 for anything not explicitly served ────────────────────
+// The game is a single page at "/" with no client-side routes. Returning the
+// game page for arbitrary paths (soft 404s, e.g. /wp-login.php, /admin) makes
+// the site look like it serves content at every URL, which is both an SEO
+// problem and a phishing smell. Unknown paths, including /api/*, are 404s.
 
 app.get('*', (req, res) => {
-  res.sendFile(path.join(CLIENT_ROOT, 'index.html'));
+  res.status(404).type('text').send('Not found');
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────

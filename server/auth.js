@@ -111,12 +111,38 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
   try { data = JSON.parse(text); } catch { /* non-JSON body */ }
 
   if (!res.ok || !data || !data.access_token) {
-    // Discord replies with { error, error_description }. Log those fields only:
-    // never the request body or headers (they carry the client secret/code).
+    // Discord has two failure shapes:
+    //   { "error": "invalid_client" }                       (OAuth errors)
+    //   { "redirect_uri": ["Not a well formed URL."] }      (field validation)
+    // Only the first was being read, so validation errors showed up as
+    // "unknown_error" with no clue. Build a short, non-secret summary of both.
+    let message = '';
+    let fields = [];
+    if (data && typeof data === 'object') {
+      fields = Object.keys(data).filter((k) => k !== 'access_token');
+      if (data.error_description) message = String(data.error_description);
+      else if (data.error) message = String(data.error);
+      else {
+        const parts = [];
+        for (const k of fields) {
+          const v = data[k];
+          if (Array.isArray(v)) parts.push(`${k}: ${v.join(' ')}`);
+          else if (typeof v === 'string') parts.push(`${k}: ${v}`);
+        }
+        message = parts.join(' | ');
+      }
+    }
+    message = message.replace(/\s+/g, ' ').trim().slice(0, 200);
+
+    // Log those fields only: never the request body or headers (they carry
+    // the client secret/code). The message is Discord's own text and contains
+    // no secret; "not snowflake" errors do echo the (public) client_id.
     console.error('[Discord] token exchange rejected:', {
       http_status: res.status,
       error: data && data.error,
       error_description: data && data.error_description,
+      message,
+      fields,
       redirect_uri: redirectUri,
       body_bytes: text.length,
     });
@@ -126,6 +152,8 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
       status: res.status,
       error: (data && data.error) || 'unknown_error',
       description: (data && data.error_description) || '',
+      message,
+      fields,
     };
   }
 
