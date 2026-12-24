@@ -39,6 +39,34 @@ function checkWall(player) {
 // real size, just more forgiving than touching it exactly.
 const FOOD_EAT_RADIUS_MULT = 2.5;
 
+// Food value is multiplied by the strongest active grow potion (x2/x5/x10).
+function foodGain(player, food) {
+  const base = food.isBodyFood
+    ? Math.max(0.002, food.sizeTier * 0.008)
+    : (Math.floor(Math.random() * 5) + 5000) / 50; // random 1-5 score (kb unit)
+  return base * (player.abilityEffects ? player.abilityEffects.growMult : 1);
+}
+
+// NOTE: pushes the full food object, not just food.id. The wire protocol
+// (buildUpdatePacket Section 2 in gameServer.js) needs food.x/food.y to
+// rebuild the same packed-position id the client was given when this food
+// spawned -- the client's dictionary key for this food is that packed id,
+// not the server's internal counter id.
+//
+// eaterPlayerId is also required by that same wire protocol: the client's
+// eaten-food handler (dl() in 0tEwHoKWpm.js) reads food id THEN a separate
+// player id, and uses that player id to look up the eating worm's current
+// head position so it can fly the food sprite there for the "eaten"
+// animation (x.Yi(headX, headY, false)) -- without it the client has no
+// target position and the food just vanishes with no animation instead of
+// flying into the mouth.
+function consumeFood(player, world, food) {
+  world.food.delete(food.id);
+  food.eaterPlayerId = player.id;
+  world.eatenFood.push(food);
+  player.kb += foodGain(player, food);
+}
+
 function checkFoodCollision(player, world) {
   const eatRadius = player.getRadius() * FOOD_EAT_RADIUS_MULT;
   const eatR2 = eatRadius * eatRadius;
@@ -49,29 +77,32 @@ function checkFoodCollision(player, world) {
     }
   }
   for (const food of eaten) {
-    world.food.delete(food.id);
-    // NOTE: push the full food object, not just food.id. The wire protocol
-    // (buildUpdatePacket Section 2 in gameServer.js) needs food.x/food.y to
-    // rebuild the same packed-position id the client was given when this
-    // food spawned -- the client's dictionary key for this food is that
-    // packed id, not the server's internal counter id.
-    //
-    // eaterPlayerId is also required by that same wire protocol: the
-    // client's eaten-food handler (dl() in 0tEwHoKWpm.js) reads food id
-    // THEN a separate player id, and uses that player id to look up the
-    // eating worm's current head position so it can fly the food sprite
-    // there for the "eaten" animation (x.Yi(headX, headY, false)) -- without
-    // it the client has no target position and the food just vanishes with
-    // no animation instead of flying into the mouth.
-    food.eaterPlayerId = player.id;
-    world.eatenFood.push(food);
-    // Grow player
-    const value = food.isBodyFood
-      ? Math.max(0.002, food.sizeTier * 0.008)
-      : (Math.floor(Math.random() * 5) + 5000) / 50; // random 1-5 score (kb unit)
-    player.kb += value;
+    consumeFood(player, world, food);
   }
   return eaten.length;
+}
+
+// ─── Magnet potion ─────────────────────────────────────────────────────────
+
+// The client derives every food's position from its spawn id and has no
+// packet to move one (see packPosToId in worldState.js), so food cannot be
+// dragged toward the worm. Instead the magnet widens what counts as "in the
+// mouth": food inside the magnet reach is eaten, which the client already
+// animates as the sweet flying into the head. Capped per tick so a worm
+// sitting in a food cluster does not clear it instantly.
+function checkMagnetCollision(player, world) {
+  if (!player.abilityEffects || !player.abilityEffects.magnet) return 0;
+  const radius = Math.max(cfg.MAGNET_MIN_RADIUS, player.getRadius() * cfg.MAGNET_RADIUS_MULT);
+  const r2 = radius * radius;
+  let eaten = 0;
+  for (const [id, food] of world.food) {
+    if (eaten >= cfg.MAGNET_EATS_PER_TICK) break;
+    if (dist2(player.headX, player.headY, food.x, food.y) < r2) {
+      consumeFood(player, world, food);
+      eaten++;
+    }
+  }
+  return eaten;
 }
 
 // ─── Ability collision ─────────────────────────────────────────────────────
@@ -103,12 +134,18 @@ function checkAbilityCollision(player, world) {
       // to this player's current head position for the eat animation.
       ability.eaterPlayerId = player.id;
       world.eatenFood.push(ability);
-      // Grant ability to player (slot = ability.type)
-      player.abilities[ability.type] = {
-        type: ability.type,
-        charge: 100,
-        expires: Date.now() + cfg.ABILITY_DURATION_MS,
-      };
+      // Grant ability to player (slot = ability.type), with that potion's own
+      // duration. Defs without durationMs (the "?" potion) grant nothing --
+      // the orb is consumed and animated, and that is all it does.
+      const def = cfg.ABILITY_DEFS[ability.type];
+      if (def && def.durationMs) {
+        player.abilities[ability.type] = {
+          type: ability.type,
+          charge: 100,
+          duration: def.durationMs,
+          expires: Date.now() + def.durationMs,
+        };
+      }
       return ability;
     }
   }
@@ -176,4 +213,4 @@ function checkWormCollisions(world) {
   return kills;
 }
 
-module.exports = { checkWall, checkFoodCollision, checkAbilityCollision, checkWormCollisions };
+module.exports = { checkWall, checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions };

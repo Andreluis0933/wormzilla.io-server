@@ -3,8 +3,8 @@
 const WebSocket = require('ws');
 const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
-const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId } = require('./worldState');
-const { checkFoodCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
+const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId, updateAbilityEffects } = require('./worldState');
+const { checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
 const db = require('./database');
 
 // ─── Global instances ──────────────────────────────────────────────────────
@@ -238,6 +238,7 @@ function gameTick() {
   // 1. Process inputs & update positions
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
+    updateAbilityEffects(player);
     updatePlayerMovement(player);
   }
 
@@ -249,8 +250,8 @@ function gameTick() {
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
     checkFoodCollision(player, world);
+    checkMagnetCollision(player, world);
     checkAbilityCollision(player, world);
-    tickAbilities(player);
   }
 
   // 4. Maintain world
@@ -267,13 +268,14 @@ function gameTick() {
 // ─── Movement ──────────────────────────────────────────────────────────────
 
 function updatePlayerMovement(player) {
-  // Smooth angle toward the pointer.
+  // Smooth angle toward the pointer. The flex potion (type 1) multiplies the
+  // applied fraction, clamped to 1 so a large angle error cannot overshoot.
   const target = player.inputAngle;
   let diff = target - player.angle;
   // Normalize to [-π, π]
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
-  const turnRate = 0.30;
+  const turnRate = Math.min(1, cfg.TURN_RATE * player.abilityEffects.turnMult);
   player.angle += diff * turnRate;
 
   // Speed scales with the worm's own current segment spacing (jb), not a
@@ -297,9 +299,7 @@ function updatePlayerMovement(player) {
   }
 
   // Ability: speed boost (type 0)
-  if (player.abilities[0] && player.abilities[0].charge > 0) {
-    player.speed *= 1.5;
-  }
+  player.speed *= player.abilityEffects.speedMult;
 
   // Move head
   player.headX += Math.cos(player.angle) * player.speed;
@@ -354,21 +354,6 @@ function processKills(kills) {
     try {
       victim.ws.close(1000, 'dead');
     } catch {}
-  }
-}
-
-// ─── Abilities tick ────────────────────────────────────────────────────────
-
-function tickAbilities(player) {
-  const now = Date.now();
-  for (const [type, ab] of Object.entries(player.abilities)) {
-    if (ab.expires && now > ab.expires) {
-      ab.charge = 0;
-    } else {
-      // Decay charge
-      const remaining = (ab.expires - now) / cfg.ABILITY_DURATION_MS;
-      ab.charge = Math.round(remaining * 100);
-    }
   }
 }
 

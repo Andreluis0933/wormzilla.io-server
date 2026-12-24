@@ -29,10 +29,41 @@ module.exports = {
   FOOD_TYPES: 34,
   FOOD_VALUE: 0.005,
   
-  // Ability
+  // Ability orbs (potions)
   ABILITY_COUNT_MAX: 50,
+  // Texture id space: the client resolves a spawn's "gb" byte to
+  // portionDict entry 200+gb, i.e. sprites "ability_0a".."ability_7a" in
+  // /images/abilities.webp (the outlined variants, bottom two rows of the
+  // sheet). Keep this at 8 even though only seven types are spawned below.
   ABILITY_TYPES: 8,
-  ABILITY_DURATION_MS: 10000,
+  // The seven potions we ship. Type ids are fixed by the client: T.Jc in
+  // 0tEwHoKWpm.js maps 0 -> velocity_ability, 1 -> flex_ability,
+  // 2 -> magnet_ability, so those three must keep their ids. Type 6 (the
+  // "+" orb) is deliberately absent, so it is never spawned.
+  // A def without durationMs grants nothing: the orb is picked up, flies to
+  // the mouth and disappears -- that is the whole "?" potion.
+  ABILITY_DEFS: {
+    0: { durationMs: 40000, speedMult: 1.5 },  // >>  +50% speed
+    1: { durationMs: 40000, turnMult: 2 },     // ∞   turns twice as fast
+    2: { durationMs: 40000, magnet: true },    // U   sucks in nearby food
+    3: { durationMs: 120000, growMult: 2 },    // x2  grow twice as fast
+    4: { durationMs: 40000, growMult: 5 },     // x5
+    5: { durationMs: 20000, growMult: 10 },    // x10
+    7: {},                                     // ?   no effect, no duration
+  },
+  ABILITY_SPAWN_TYPES: [0, 1, 2, 3, 4, 5, 7],
+  // Magnet reach, in multiples of the worm's own head radius (the same
+  // "jb" figure the eat radius is derived from -- see collision.js). A
+  // small worm ends up with a flat minimum reach so the powerup is still
+  // worth picking up at 3 segments.
+  MAGNET_RADIUS_MULT: 12,
+  MAGNET_MIN_RADIUS: 25,
+  // Food positions are baked into the spawn id the client uses as its
+  // dictionary key (see packPosToId in worldState.js), so the client cannot
+  // render food moving. The magnet therefore eats the food it reaches -- the
+  // client's own eat animation flies the sweets into the mouth -- with a
+  // per-tick cap so a worm inside a food cloud does not vacuum all of it.
+  MAGNET_EATS_PER_TICK: 4,
   
   // Movement
   // The client has NO independent movement simulation -- it is a pure
@@ -57,6 +88,9 @@ module.exports = {
   BASE_SPEED_FACTOR: 2.5,   // 1.0x jb per tick = head advances exactly one segment-spacing
   BOOST_SPEED_FACTOR: 5,  // 2x jb per tick while boosting
   BOOST_COST: 0.003,
+  // Fraction of the remaining angle error applied per tick. The flex potion
+  // (ability type 1) multiplies this, then the result is clamped to 1.
+  TURN_RATE: 0.30,
 
   // Worm
   // Initial kb chosen so worm spawns with score 12 (kb * 50 = 12 → kb = 0.24).

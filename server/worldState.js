@@ -107,8 +107,12 @@ class Player {
     this.sessionHeadshots = 0;
     this.coins = 0;
 
-    // Abilities: slot -> { type, charge 0-100, expires }
+    // Abilities: slot -> { type, charge 0-100, duration, expires }
     this.abilities = {};
+    // Derived from the active abilities once per tick (see
+    // updateAbilityEffects below) so movement and eating do not re-scan the
+    // slots.
+    this.abilityEffects = { speedMult: 1, turnMult: 1, growMult: 1, magnet: false };
 
     // Input queue
     this.inputAngle = this.angle;
@@ -176,8 +180,39 @@ class Ability {
     const pos = randomWorldPos();
     this.x = pos.x;
     this.y = pos.y;
-    this.type = Math.floor(Math.random() * cfg.ABILITY_TYPES);
+    this.type = cfg.ABILITY_SPAWN_TYPES[Math.floor(Math.random() * cfg.ABILITY_SPAWN_TYPES.length)];
   }
+}
+
+// ─── Ability effects ───────────────────────────────────────────────────────
+
+// Drops expired potions and rebuilds the derived effect multipliers. Called at
+// the top of every tick, before movement, so a potion that just expired stops
+// affecting that same tick.
+//
+// Simultaneous potions of the same kind do not stack: the strongest one wins
+// (x10 over x5 over x2), otherwise grabbing an x2 while an x10 is running
+// would slow the worm down.
+function updateAbilityEffects(player) {
+  const now = Date.now();
+  const effects = { speedMult: 1, turnMult: 1, growMult: 1, magnet: false };
+
+  for (const [type, ab] of Object.entries(player.abilities)) {
+    if (now >= ab.expires) {
+      delete player.abilities[type];
+      continue;
+    }
+    const def = cfg.ABILITY_DEFS[type];
+    if (!def) continue;
+    if (def.speedMult) effects.speedMult = Math.max(effects.speedMult, def.speedMult);
+    if (def.turnMult) effects.turnMult = Math.max(effects.turnMult, def.turnMult);
+    if (def.growMult) effects.growMult = Math.max(effects.growMult, def.growMult);
+    if (def.magnet) effects.magnet = true;
+    // Kept above 0 so the client never sees a "finished" potion listed.
+    ab.charge = Math.max(1, Math.round(((ab.expires - now) / ab.duration) * 100));
+  }
+
+  player.abilityEffects = effects;
 }
 
 // ─── World State ───────────────────────────────────────────────────────────
@@ -305,4 +340,5 @@ module.exports = {
   randomWorldPos,
   spawnFood,
   packPosToId,
+  updateAbilityEffects,
 };
