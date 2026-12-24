@@ -3671,9 +3671,17 @@ body.vip .pizza-respawn-picker .vip-a { display: none; }
 }
 .wzil-logo {
   width: 100%;
+  max-width: 100%;
   height: auto;
   object-fit: contain;
+  display: block;
+  margin: 0 auto;
   filter: drop-shadow(0 6px 16px #0008);
+}
+@media (min-width: 561px) {
+  .wzil-logo {
+    width: min(420px, 100%);
+  }
 }
 .wzil-art {
   width: 100%;
@@ -3843,8 +3851,9 @@ body.vip .pizza-respawn-picker .vip-a { display: none; }
   transform:translate(-50%,-50%);
 }
 .portal-card{
-  width:860px;
-  max-width:86%;
+  width:min(860px,92vw);
+  max-width:92vw;
+  box-sizing:border-box;
   border:2px solid #2b6be9;
   border-radius:18px;
   overflow:hidden;
@@ -3860,6 +3869,14 @@ body.vip .pizza-respawn-picker .vip-a { display: none; }
 .portal-title{
   font:900 clamp(20px,2vw,28px)/1.1 Inter,system-ui;
   text-transform:uppercase;
+}
+.portal-logo{
+  display:block;
+  width:min(420px,82%);
+  max-width:100%;
+  height:auto;
+  margin:0 auto;
+  filter:drop-shadow(0 8px 22px #0008);
 }
 .portal-bar{
   width:100%;
