@@ -110,11 +110,13 @@ module.exports = {
   BOOST_COST: 0.003,
   // Fraction of the remaining angle error applied per tick. The flex potion
   // (ability type 1) multiplies this, then the result is clamped to 1.
-  // 0.30 left a 180-degree mouse flick needing ~0.9s to settle (the head kept
-  // travelling the old way for several ticks), which players read as input
-  // delay. 0.60 settles the same turn in ~0.3s while still smoothing the
-  // angle over a few ticks instead of snapping the head to the cursor.
-  TURN_RATE: 0.60,
+  // 1.0 = the head points at the cursor on the very next tick. The client
+  // predicts the local worm with the same instant turn (see Lp() in
+  // 0tEwHoKWpm.js), so both simulations follow the same path and the
+  // reconciliation only has to absorb the network latency offset. Keeping
+  // this below 1 made the predicted worm lead the authoritative one through
+  // every turn and get pulled back, which read as lag.
+  TURN_RATE: 1.0,
 
   // Worm
   // Initial kb chosen so worm spawns with score 12 (kb * 50 = 12 → kb = 0.24).

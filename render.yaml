@@ -12,7 +12,7 @@ services:
     name: wormzilla-io-server
     runtime: node
     plan: free
-    region: oregon          # troque para ohio, virginia ou frankfurt se preferir
+    region: virginia        # US East (Virgínia) — região do deploy gratuito
     branch: main
     rootDir: server
     buildCommand: npm install
@@ -43,7 +43,7 @@ databases:
     plan: free
     databaseName: wormzilla
     user: wormzilla
-    region: oregon          # precisa ser a mesma região do Web Service
+    region: virginia        # precisa ser a mesma região do Web Service
 
 # Alternativa ao Postgres (plano pago, disco persistente). Se usar, remova o
 # bloco databases e a envVar DATABASE_URL acima e descomente:

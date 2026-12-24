@@ -494,6 +494,11 @@ header {
   background: #0a2535 !important;
   border-color: #0090ff !important;
 }
+/* Primary server: highlighted as the pre-selected entry of the list. */
+.server-item.primary {
+  border: 2px solid #0090ff;
+  box-shadow: 0 0 18px rgba(0, 144, 255, 0.55), inset 0 0 20px rgba(0, 144, 255, 0.1);
+}
 .server-name {
   display: flex;
   align-items: center;

@@ -105,13 +105,19 @@ app.use(express.static(CLIENT_ROOT, { index: false }));
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
 function getActiveServers() {
+  // Primary server shown in the client's server list (Americas tab). It is
+  // also servers[0], which /api/start_game hands to the client when it joins.
+  // The host is the Render deployment; only the label/flag are localised.
+  const port = process.env.PORT || cfg.HTTP_PORT;
   return [
     {
-      a: 'Local',
-      b: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',
+      a: 'Brazil — São Paulo',
+      b: process.env.RENDER_EXTERNAL_URL
+        ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://')
+        : `ws://localhost:${port}`,
       c: getPlayerCount(),
-      d: 'sg',
-      e: 'as',
+      d: 'br',
+      e: 'sa',
     },
   ];
 }
