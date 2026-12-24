@@ -1,0 +1,54 @@
+# Blueprint do Render para este repositório.
+#
+# No painel: New + -> Blueprint -> escolha o repo Andreluis0933/wormzilla.io-server
+# e a branch main. O Render lê este arquivo e cria o Web Service e o Postgres.
+#
+# O app fica em server/ (rootDir), mas serve os arquivos do cliente a partir da
+# raiz do repo (server.js usa path.join(__dirname, '..')), então o rootDir não
+# esconde index.html, style.css, media/, etc.
+
+services:
+  - type: web
+    name: wormzilla-io-server
+    runtime: node
+    plan: free
+    region: oregon          # troque para ohio, virginia ou frankfurt se preferir
+    branch: main
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    # /ads responde 200 sem tocar no banco nem no Discord; serve como health check.
+    healthCheckPath: /ads
+    envVars:
+      # Persistência: database.js carrega e grava a imagem do SQLite neste Postgres.
+      # Sem esta variável o banco fica só no disco local, que o Render apaga a
+      # cada deploy/restart/spin-down.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: wormzilla-db
+          property: connectionString
+      # Nomes apenas: preencha os valores no painel (Environment).
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_REDIRECT_URI
+        sync: false
+      # Opcional: 'disable' desliga o SSL na conexão com o Postgres.
+      - key: PGSSL
+        sync: false
+
+databases:
+  - name: wormzilla-db
+    plan: free
+    databaseName: wormzilla
+    user: wormzilla
+    region: oregon          # precisa ser a mesma região do Web Service
+
+# Alternativa ao Postgres (plano pago, disco persistente). Se usar, remova o
+# bloco databases e a envVar DATABASE_URL acima e descomente:
+#
+#    disk:
+#      name: wormzilla-data
+#      mountPath: /opt/render/project/src/server/db
+#      sizeGB: 1
