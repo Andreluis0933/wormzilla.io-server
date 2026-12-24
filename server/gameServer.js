@@ -334,9 +334,23 @@ function updatePlayerMovement(player) {
   // Ability: speed boost (type 0)
   player.speed *= player.abilityEffects.speedMult;
 
-  // Move head
-  player.headX += Math.cos(player.angle) * player.speed;
-  player.headY += Math.sin(player.angle) * player.speed;
+  // Move head. If this step would cross the arena boundary, stop exactly on
+  // the wall and flag the hit: clamping only after the step (in notifyDeath)
+  // let a fast/boosting worm travel a full tick past the wall, and the death
+  // opcode then arrived one tick late. Now the head never leaves the arena and
+  // checkWormCollisions kills it in this same tick.
+  const nextX = player.headX + Math.cos(player.angle) * player.speed;
+  const nextY = player.headY + Math.sin(player.angle) * player.speed;
+  const nextR = Math.hypot(nextX, nextY);
+  if (nextR >= cfg.WORLD_HALF) {
+    const k = cfg.WORLD_HALF / (nextR || 1);
+    player.headX = nextX * k;
+    player.headY = nextY * k;
+    player.wallHit = true;
+  } else {
+    player.headX = nextX;
+    player.headY = nextY;
+  }
 
   // Update segments
   const targetCount = calcSegmentCount(player.kb);

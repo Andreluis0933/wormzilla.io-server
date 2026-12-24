@@ -247,8 +247,9 @@ function checkWormCollisions(world) {
     const A = players[i];
     if (A.dead) continue;
 
-    // Wall check
-    if (checkWall(A)) {
+    // Wall check. wallHit is set by updatePlayerMovement when the step would
+    // cross the boundary, so the head is already stopped exactly on the wall.
+    if (A.wallHit || checkWall(A)) {
       kills.push({ victim: A, killer: null, headshot: false });
       A.dead = true;
       continue;

@@ -98,6 +98,7 @@ class Player {
     // constant (see BASE_SPEED_FACTOR comment in config.js).
     this.speed = cfg.BASE_SPEED_FACTOR * collisionRadius(this.kb);
     this.boosting = false;
+    this.wallHit = false;
 
     // Segments: start with enough to fill initial length
     this.segments = this._initSegments();
