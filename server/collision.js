@@ -146,23 +146,19 @@ function checkWormCollisions(world) {
 
       if (headD2 < headR2 * headR2) {
         // Head-to-head: only ONE worm dies -- the one that rammed into the
-        // other's head. The worm that got hit survives and is credited with
-        // the headshot kill. "Who rammed" is decided by which head is moving
-        // toward the other; on a true face-to-face charge (both moving into
-        // each other) or an ambiguous case, the smaller worm dies.
+        // other's head. The worm in the "correct" position (the one being
+        // hit) survives and is credited with the headshot kill. Who rammed is
+        // decided purely by position/angle: whichever head is heading more
+        // directly into the other is the one that hit, so it dies. No size
+        // is used. On an exact face-to-face tie, A dies (deterministic).
         const hdx = B.headX - A.headX;
         const hdy = B.headY - A.headY;
         const hd = Math.hypot(hdx, hdy) || 1;
         const ux = hdx / hd;
         const uy = hdy / hd;
-        const aToward = Math.cos(A.angle) * ux + Math.sin(A.angle) * uy;   // A moving into B
-        const bToward = -(Math.cos(B.angle) * ux + Math.sin(B.angle) * uy); // B moving into A
-        const EPS = 1e-3;
-        let aDies;
-        if (aToward > EPS && bToward <= EPS) aDies = true;        // A rammed B's head
-        else if (bToward > EPS && aToward <= EPS) aDies = false;  // B rammed A's head
-        else aDies = A.kb <= B.kb;                                // head-on: smaller worm dies
-        if (aDies) {
+        const aToward = Math.cos(A.angle) * ux + Math.sin(A.angle) * uy;    // A heading into B
+        const bToward = -(Math.cos(B.angle) * ux + Math.sin(B.angle) * uy); // B heading into A
+        if (aToward >= bToward) {
           kills.push({ victim: A, killer: B, headshot: true });
           A.dead = true;
         } else {
