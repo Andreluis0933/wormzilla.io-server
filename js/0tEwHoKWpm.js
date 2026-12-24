@@ -38567,6 +38567,16 @@ fn mainFragment(
                         (ve["loginGoogle"] = (de) => {
                             ((k.Sd = de), _e(), F.w.L.jj(k.Sd));
                         }),
+                        
+                        (ve["loginGuest"] = async () => {
+                            try {
+                                var de = await (
+                                        await ve["fetch"]("/api/guest_login/", { ["method"]: "POST" })
+                                    ).text(),
+                                    Ae = JSON.parse(o(de));
+                                Ae["code"] === 200 && (await F.w.L.Dc(Ae["data"]));
+                            } catch {}
+                        }),
                         (_.prototype.Uk = function () {
                             var de = this;
                             _.Ek.uk(function (Ae) {

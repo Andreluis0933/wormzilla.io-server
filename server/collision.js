@@ -68,7 +68,7 @@ function checkFoodCollision(player, world) {
     // Grow player
     const value = food.isBodyFood
       ? Math.max(0.002, food.sizeTier * 0.008)
-      : cfg.FOOD_VALUE;
+      : (Math.floor(Math.random() * 5) + 5000) / 50; // random 1-5 score (kb unit)
     player.kb += value;
   }
   return eaten.length;
@@ -145,24 +145,11 @@ function checkWormCollisions(world) {
       const headD2 = dist2(A.headX, A.headY, B.headX, B.headY);
 
       if (headD2 < headR2 * headR2) {
-        // Head-to-head: only ONE worm dies -- the one that rammed into the
-        // other's head. The worm in the "correct" position (the one being
-        // hit) survives and is credited with the headshot kill. Who rammed is
-        // decided purely by position/angle: whichever head is heading more
-        // directly into the other is the one that hit, so it dies. No size
-        // is used. On an exact face-to-face tie, A dies (deterministic).
-        const hdx = B.headX - A.headX;
-        const hdy = B.headY - A.headY;
-        const hd = Math.hypot(hdx, hdy) || 1;
-        const ux = hdx / hd;
-        const uy = hdy / hd;
-        const aToward = Math.cos(A.angle) * ux + Math.sin(A.angle) * uy;    // A heading into B
-        const bToward = -(Math.cos(B.angle) * ux + Math.sin(B.angle) * uy); // B heading into A
-        if (aToward >= bToward) {
+        // Both die (head-to-head), but we process only once
+        if (!A.dead && !B.dead) {
           kills.push({ victim: A, killer: B, headshot: true });
-          A.dead = true;
-        } else {
           kills.push({ victim: B, killer: A, headshot: true });
+          A.dead = true;
           B.dead = true;
         }
         continue;

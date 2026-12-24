@@ -88,7 +88,7 @@ function startGameServer(server) {
 
   setInterval(gameTick, cfg.TICK_RATE);
 
-  console.log(`[GameServer] WebSocket listening on port `);
+  console.log('[GameServer] WebSocket server attached to HTTP server');
 }
 
 // ─── Message Handler ───────────────────────────────────────────────────────
@@ -160,14 +160,14 @@ function handleJoin(ws, reader) {
 
   let username = 'Guest';
   let userId = null;
-  let resolvedRole = 0;
+  let resolvedRole = role;
   if (tokenStr) {
     try {
       const user = db.findByToken(tokenStr);
       if (user && !user.is_banned) {
         username = user.username || 'Guest';
         userId   = user.user_id;
-        resolvedRole = user.role ?? 0;
+        resolvedRole = user.role ?? role;
       }
     } catch {}
   }
@@ -282,7 +282,7 @@ function updatePlayerMovement(player) {
   // (below), so head-distance-per-tick IS the gap between segments, and that
   // gap must track jb for a 10-segment worm and a 200-segment worm to both
   // move at "one segment-length per tick" instead of one fixed distance.
-  const jb = segmentSpacing(player.kb);
+  const jb = segmentSpacing(cfg.INITIAL_LENGTH); // fixed: all worms same speed
 
   // Boost
   if (player.inputBoosting && player.kb > cfg.BOOST_MIN_LENGTH) {

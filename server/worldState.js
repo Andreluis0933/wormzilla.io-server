@@ -220,7 +220,7 @@ class WorldState {
 
   addPlayer(player) {
     this.players.set(player.id, player);
-    this.newPlayers.push(...this.players.values());
+    this.newPlayers.push(player);
     // Add all existing food to newFood so new player gets all initial food
     this.newFood.push(...this.food.values());
     // Add all existing abilities to newAbilities

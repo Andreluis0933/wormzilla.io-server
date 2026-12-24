@@ -4,6 +4,7 @@ const { OAuth2Client } = require('google-auth-library');
 const cfg = require('./config');
 
 const DISCORD_API = 'https://discord.com/api';
+const DISCORD_HTTP_TIMEOUT_MS = 10000;
 
 const googleClient = new OAuth2Client(cfg.GOOGLE_CLIENT_ID);
 
@@ -77,34 +78,74 @@ function discordAuthorizeUrl({ clientId, redirectUri, state }) {
 }
 
 async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }) {
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: redirectUri,
+  });
+
+  let res;
   try {
-    const body = new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: 'authorization_code',
-      code,
+    res = await fetch(`${DISCORD_API}/oauth2/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body,
+      signal: AbortSignal.timeout(DISCORD_HTTP_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error('[Discord] token exchange request failed:', {
+      reason: err.name,
+      message: err.message,
       redirect_uri: redirectUri,
     });
-    const res = await fetch(`${DISCORD_API}/oauth2/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
+    return { ok: false, reason: 'network', status: 0 };
   }
+
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* non-JSON body */ }
+
+  if (!res.ok || !data || !data.access_token) {
+    // Discord replies with { error, error_description }. Log those fields only:
+    // never the request body or headers (they carry the client secret/code).
+    console.error('[Discord] token exchange rejected:', {
+      http_status: res.status,
+      error: data && data.error,
+      error_description: data && data.error_description,
+      redirect_uri: redirectUri,
+      body_bytes: text.length,
+    });
+    return {
+      ok: false,
+      reason: 'discord',
+      status: res.status,
+      error: (data && data.error) || 'unknown_error',
+      description: (data && data.error_description) || '',
+    };
+  }
+
+  return { ok: true, token: data };
 }
 
 async function fetchDiscordUser(accessToken) {
   try {
     const res = await fetch(`${DISCORD_API}/users/@me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(DISCORD_HTTP_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      console.error('[Discord] users/@me failed:', { http_status: res.status, body_bytes: text.length });
+      return null;
+    }
     return await res.json();
-  } catch {
+  } catch (err) {
+    console.error('[Discord] users/@me request failed:', { reason: err.name, message: err.message });
     return null;
   }
 }

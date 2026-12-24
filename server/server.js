@@ -175,12 +175,47 @@ app.post('/api/key_login/', rateLimit, upload.none(), (req, res) => {
     res.status(500).send('Internal error');
   }
 });
+app.post('/api/guest_login/', rateLimit, upload.none(), (req, res) => {
+  try {
+    let user = null;
+    for (let attempt = 0; attempt < 5 && !user; attempt++) {
+      const username = 'Guest-' + Math.random().toString(36).slice(2, 8);
+      try {
+        user = db.createUser({ google_id: null, username, mail: null });
+      } catch (e) {
+        if (!(e.message && e.message.includes('UNIQUE'))) throw e;
+      }
+    }
+    if (!user) return encodedResponse(res, { code: 500, a: 'Could not create guest.' });
+ 
+    const data = db.formatUserResponse(user, getActiveServers());
+    return encodedResponse(res, { code: 200, data });
+  } catch (err) {
+    console.error('[/api/guest_login]', err);
+    res.status(500).send('Internal error');
+  }
+});
 
 // ─── Discord OAuth2 login ──────────────────────────────────────────────────
 
 // Short-lived CSRF state tokens (single-instance server).
+// The redirect_uri used in the authorize request is stored with the state so
+// the token exchange sends back byte-for-byte the same value: Discord rejects
+// the exchange with invalid_grant ("Invalid OAuth2 redirect_uri") whenever the
+// two differ, which is what happens when the callback arrives on a different
+// host/proto than the one that started the flow (proxy, www vs apex, mobile
+// in-app browser, etc.).
 const discordStates = new Map();
 const DISCORD_STATE_TTL_MS = 10 * 60 * 1000;
+// A state can be presented more than once for a short grace window: mobile
+// browsers/WebViews and custom tabs frequently request the callback URL twice
+// (prefetch/speculative load, intent hand-off). Replaying the state within
+// this window is idempotent because the code itself is redeemed only once.
+const DISCORD_STATE_REPLAY_MS = 60 * 1000;
+// code -> { issuedAt, promise } so a duplicate callback reuses the same token
+// instead of redeeming an already-used code (Discord answers invalid_grant).
+const discordCodeExchanges = new Map();
+const DISCORD_CODE_TTL_MS = 5 * 60 * 1000;
 
 function discordRedirectUri(req) {
   return cfg.DISCORD_REDIRECT_URI ||
@@ -192,42 +227,79 @@ app.get('/api/auth/discord', (req, res) => {
     return res.status(503).send('Discord login is not configured.');
   }
   const now = Date.now();
-  for (const [s, t] of discordStates) {
-    if (now - t > DISCORD_STATE_TTL_MS) discordStates.delete(s);
+  for (const [s, entry] of discordStates) {
+    if (now - entry.issuedAt > DISCORD_STATE_TTL_MS) discordStates.delete(s);
   }
   const state = crypto.randomBytes(16).toString('hex');
-  discordStates.set(state, now);
+  const redirectUri = discordRedirectUri(req);
+  discordStates.set(state, { issuedAt: now, redirectUri, usedAt: null });
 
   return res.redirect(discordAuthorizeUrl({
     clientId: cfg.DISCORD_CLIENT_ID,
-    redirectUri: discordRedirectUri(req),
+    redirectUri,
     state,
   }));
 });
+
+// Redeem an authorization code at most once per code; concurrent or repeated
+// callbacks for the same code share the first exchange's result.
+function redeemDiscordCode(code, redirectUri) {
+  const now = Date.now();
+  for (const [c, entry] of discordCodeExchanges) {
+    if (now - entry.issuedAt > DISCORD_CODE_TTL_MS) discordCodeExchanges.delete(c);
+  }
+
+  const existing = discordCodeExchanges.get(code);
+  if (existing) return existing.promise;
+
+  const promise = exchangeDiscordCode({
+    code,
+    clientId: cfg.DISCORD_CLIENT_ID,
+    clientSecret: cfg.DISCORD_CLIENT_SECRET,
+    redirectUri,
+  }).then((result) => {
+    if (!result.ok) discordCodeExchanges.delete(code);
+    return result;
+  });
+
+  discordCodeExchanges.set(code, { issuedAt: now, promise });
+  return promise;
+}
 
 app.get('/api/auth/discord/callback', async (req, res) => {
   try {
     if (!cfg.DISCORD_CLIENT_ID || !cfg.DISCORD_CLIENT_SECRET) {
       return res.status(503).send('Discord login is not configured.');
     }
-    const { code, state } = req.query;
-    const issued = state ? discordStates.get(state) : null;
-    if (!code || !issued || Date.now() - issued > DISCORD_STATE_TTL_MS) {
+    const { code, state, error, error_description: errorDescription } = req.query;
+
+    if (error) {
+      // Discord itself refused the authorization (user cancelled, etc.).
+      console.warn('[Discord] authorization denied:', { error, error_description: errorDescription });
+      return res.redirect('/?discord_error=denied');
+    }
+
+    const entry = state ? discordStates.get(state) : null;
+    const now = Date.now();
+    if (!code || !entry || now - entry.issuedAt > DISCORD_STATE_TTL_MS) {
+      console.warn('[Discord] callback rejected: unknown or expired state', {
+        has_code: !!code,
+        has_state: !!state,
+      });
       return res.redirect('/?discord_error=state');
     }
-    discordStates.delete(state);
+    if (entry.usedAt && now - entry.usedAt > DISCORD_STATE_REPLAY_MS) {
+      console.warn('[Discord] callback rejected: state replayed after grace window');
+      return res.redirect('/?discord_error=state');
+    }
+    entry.usedAt = entry.usedAt || now;
 
-    const tokenData = await exchangeDiscordCode({
-      code,
-      clientId: cfg.DISCORD_CLIENT_ID,
-      clientSecret: cfg.DISCORD_CLIENT_SECRET,
-      redirectUri: discordRedirectUri(req),
-    });
-    if (!tokenData || !tokenData.access_token) {
+    const tokenData = await redeemDiscordCode(code, entry.redirectUri);
+    if (!tokenData.ok) {
       return res.redirect('/?discord_error=token');
     }
 
-    const du = await fetchDiscordUser(tokenData.access_token);
+    const du = await fetchDiscordUser(tokenData.token.access_token);
     if (!du || !du.id) {
       return res.redirect('/?discord_error=user');
     }
@@ -431,16 +503,17 @@ app.get('*', (req, res) => {
 
 async function startServer() {
   const HTTP_PORT = process.env.PORT || cfg.HTTP_PORT;
-  const WS_PORT = process.env.WS_PORT || cfg.WS_PORT;
 
   await db.init();
   console.log('[DB] Database initialized');
 
-    const server = app.listen(HTTP_PORT, () => {
+  // WebSocket shares the HTTP server/port so the game works behind a single
+  // exposed port (Render terminates TLS and routes wss:// to this server).
+  const server = app.listen(HTTP_PORT, () => {
     console.log(`[HTTP] Server listening on http://localhost:${HTTP_PORT}`);
   });
 
-    startGameServer(server);;
+  startGameServer(server);
 }
 
 startServer().catch(err => {
