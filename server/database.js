@@ -153,13 +153,34 @@ async function init() {
   saveDb();
 
   // Migration: add discord_id to databases created before Discord login.
+  // The committed seed predates this column; it is added on the first boot and
+  // must be persisted and verified so findByDiscordId() cannot fail at runtime.
+  let addedDiscordId = false;
   try {
     db.run('ALTER TABLE users ADD COLUMN discord_id TEXT');
-  } catch { /* column already exists */ }
+    addedDiscordId = true;
+  } catch (e) {
+    if (!/duplicate column|already exists/i.test(e.message || '')) {
+      console.error('[DB] discord_id migration failed:', e.message);
+    }
+  }
   try {
     db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord ON users(discord_id)');
-  } catch { /* ignore */ }
+  } catch (e) {
+    console.error('[DB] discord_id index failed:', e.message);
+  }
   saveDb();
+  try {
+    const info = db.exec('PRAGMA table_info(users)');
+    const cols = info && info[0] ? info[0].values.map((r) => r[1]) : [];
+    if (cols.includes('discord_id')) {
+      console.log(`[DB] discord_id column ready${addedDiscordId ? ' (added)' : ''}`);
+    } else {
+      console.error('[DB] discord_id column MISSING after migration');
+    }
+  } catch (e) {
+    console.error('[DB] discord_id verification failed:', e.message);
+  }
 
   // Idempotent: only rows still on the old UUID format are rewritten, so an
   // account's public id is stable across restarts.

@@ -322,6 +322,9 @@ function discordFailureHint(t, redirectUri) {
   if (fields.includes('redirect_uri') || /redirect_uri|well formed url/.test(m)) {
     return `The redirect_uri is malformed or not registered. Add exactly "${redirectUri}" (full https URL, no quotes/spaces) under OAuth2 > Redirects in the Discord Developer Portal.`;
   }
+  if (fields.includes('code') || /\bcode\b/.test(m)) {
+    return 'Discord rejected the authorization code (already used/expired, or the callback arrived twice with the same code). Start the login again from the site and check callback_seq/code_type above.';
+  }
   if (t.error === 'invalid_client') return 'DISCORD_CLIENT_ID or DISCORD_CLIENT_SECRET is wrong/rotated. Copy both from the Discord Developer Portal into Render env vars.';
   if (t.error === 'invalid_grant' && /redirect/i.test(t.description || t.message || '')) return `The redirect_uri is not registered for this app. Add exactly "${redirectUri}" under OAuth2 > Redirects in the Discord Developer Portal.`;
   if (t.error === 'invalid_grant') return 'The authorization code was already redeemed or expired, or the redirect_uri differs from the authorize call.';
@@ -368,19 +371,22 @@ function redeemDiscordCode(code, redirectUri) {
   }
 
   const existing = discordCodeExchanges.get(code);
-  if (existing) return existing.promise;
+  if (existing) {
+    existing.hits = (existing.hits || 0) + 1;
+    return existing.promise;
+  }
 
   const promise = exchangeDiscordCode({
     code,
     clientId: cfg.DISCORD_CLIENT_ID,
     clientSecret: cfg.DISCORD_CLIENT_SECRET,
     redirectUri,
-  }).then((result) => {
-    if (!result.ok) discordCodeExchanges.delete(code);
-    return result;
   });
 
-  discordCodeExchanges.set(code, { issuedAt: now, promise });
+  // Keep the result (success or failure) for the whole TTL. Deleting a failed
+  // entry made a duplicate callback send the same already-used code to Discord
+  // again; Discord then answered "Invalid code", hiding the first real error.
+  discordCodeExchanges.set(code, { issuedAt: now, promise, hits: 0 });
   return promise;
 }
 
@@ -390,6 +396,8 @@ app.get('/api/auth/discord/callback', async (req, res) => {
       return res.status(503).send('Discord login is not configured.');
     }
     const { code, state, error, error_description: errorDescription } = req.query;
+    const codeType = Array.isArray(code) ? 'array' : typeof code;
+    const codeLen = typeof code === 'string' ? code.length : 0;
 
     if (error) {
       // Discord itself refused the authorization (user cancelled, etc.).
@@ -397,12 +405,15 @@ app.get('/api/auth/discord/callback', async (req, res) => {
       return res.redirect('/?discord_error=denied');
     }
 
-    const entry = state ? discordStates.get(state) : null;
+    const entry = typeof state === 'string' ? discordStates.get(state) : null;
     const now = Date.now();
-    if (!code || !entry || now - entry.issuedAt > DISCORD_STATE_TTL_MS) {
-      console.warn('[Discord] callback rejected: unknown or expired state', {
+    if (!code || typeof code !== 'string' || !entry || now - entry.issuedAt > DISCORD_STATE_TTL_MS) {
+      console.warn('[Discord] callback rejected: unknown/expired state or invalid code', {
         has_code: !!code,
+        code_type: codeType,
+        code_len: codeLen,
         has_state: !!state,
+        state_type: Array.isArray(state) ? 'array' : typeof state,
       });
       return res.redirect('/?discord_error=state');
     }
@@ -410,17 +421,32 @@ app.get('/api/auth/discord/callback', async (req, res) => {
       console.warn('[Discord] callback rejected: state replayed after grace window');
       return res.redirect('/?discord_error=state');
     }
+    const replayed = !!entry.usedAt;
     entry.usedAt = entry.usedAt || now;
+    entry.callbacks = (entry.callbacks || 0) + 1;
+    console.warn('[Discord] callback accepted', {
+      seq: entry.callbacks,
+      code_type: codeType,
+      code_len: codeLen,
+      state_age_ms: now - entry.issuedAt,
+      replayed,
+    });
 
     const tokenData = await redeemDiscordCode(code, entry.redirectUri);
     if (!tokenData.ok) {
       const reason = discordFailureReason(tokenData);
+      const exchange = discordCodeExchanges.get(code);
       console.error('[Discord] token exchange failed', {
         reason,
         http_status: tokenData.status,
         error: tokenData.error,
         error_description: tokenData.description,
+        message: tokenData.message,
+        fields: tokenData.fields,
         redirect_uri: entry.redirectUri,
+        callback_seq: entry.callbacks,
+        code_len: codeLen,
+        cached_hits: exchange ? exchange.hits : 0,
         hint: discordFailureHint(tokenData, entry.redirectUri),
       });
       return res.redirect(`/?discord_error=token&discord_reason=${encodeURIComponent(reason)}`);
