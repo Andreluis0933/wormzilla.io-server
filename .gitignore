@@ -1,0 +1,9 @@
+# Runtime SQLite image (contains user tokens/PII) — never commit
+server/db/
+
+# Local secrets / env files
+.env
+.env.*
+
+# Local database dumps/backups
+*.dump
