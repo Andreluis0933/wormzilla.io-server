@@ -72,7 +72,6 @@ function discordAuthorizeUrl({ clientId, redirectUri, state }) {
     response_type: 'code',
     scope: 'identify email',
     state,
-    prompt: 'consent',
   });
   return `https://discord.com/oauth2/authorize?${params.toString()}`;
 }
