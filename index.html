@@ -1824,7 +1824,12 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
     };
     var reason=(p.get("discord_reason")||"").replace(/[^a-z0-9_]/g,"").slice(0,40);
     var text=msgs[err]||msgs.server;
-    if(err==="token"&&reason) text+=" (reason: "+reason+")";
+    if(err==="token"&&reason==="rate_limited"){
+      var ra=parseInt(p.get("retry_after")||"0",10);
+      if(ra>=60){var mins=Math.ceil(ra/60);text="Discord is limiting sign-in right now. Try again in about "+mins+" minute"+(mins===1?"":"s")+".";}
+      else if(ra>0){text="Discord is limiting sign-in right now. Try again in about "+ra+" seconds.";}
+      else {text="Discord is limiting sign-in right now. Try again in a few minutes.";}
+    } else if(err==="token"&&reason){ text+=" (reason: "+reason+")"; }
     showError(text);
     // Drop the parameter from the address bar but keep this page (and the
     // message) on screen. No key means no handoff, so this cannot loop.

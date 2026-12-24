@@ -6,6 +6,37 @@ const cfg = require('./config');
 const DISCORD_API = 'https://discord.com/api';
 const DISCORD_HTTP_TIMEOUT_MS = 10000;
 
+// Discord global rate limit (HTTP 429) cooldown. After a 429 we stop calling
+// the API until retry_after elapses, so duplicate callbacks or a page refresh
+// cannot keep hammering Discord.
+let discordRateLimitedUntil = 0;
+const DISCORD_RATE_LIMIT_MAX_MS = 60 * 60 * 1000;
+
+function discordRateLimitRemainingMs() {
+  return Math.max(0, discordRateLimitedUntil - Date.now());
+}
+
+function noteDiscordRateLimit(retryAfterMs) {
+  const ms = Math.min(Math.max(0, retryAfterMs) + 1000, DISCORD_RATE_LIMIT_MAX_MS);
+  discordRateLimitedUntil = Math.max(discordRateLimitedUntil, Date.now() + ms);
+}
+
+function readRetryAfterMs(res, data) {
+  let fromHeader = 0;
+  const header = res.headers && res.headers.get ? res.headers.get('retry-after') : null;
+  if (header) {
+    const sec = Number(header);
+    if (Number.isFinite(sec)) fromHeader = Math.max(0, sec * 1000);
+    else {
+      const at = Date.parse(header);
+      if (Number.isFinite(at)) fromHeader = Math.max(0, at - Date.now());
+    }
+  }
+  const raw = data ? Number(data.retry_after) : NaN;
+  const fromBody = Number.isFinite(raw) ? Math.max(0, raw * 1000) : 0;
+  return Math.max(fromHeader, fromBody);
+}
+
 const googleClient = new OAuth2Client(cfg.GOOGLE_CLIENT_ID);
 
 async function verifyGoogleJWT(credential) {
@@ -78,6 +109,22 @@ function discordAuthorizeUrl({ clientId, redirectUri, state }) {
 }
 
 async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }) {
+  const waitMs = discordRateLimitRemainingMs();
+  if (waitMs > 0) {
+    return {
+      ok: false,
+      reason: 'rate_limited',
+      status: 429,
+      error: 'rate_limited',
+      description: '',
+      message: 'Discord rate limit cooldown active',
+      fields: [],
+      retryAfterMs: waitMs,
+      global: true,
+      cooldown: true,
+    };
+  }
+
   const body = new URLSearchParams({
     client_id: clientId,
     client_secret: clientSecret,
@@ -111,6 +158,14 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
   try { data = JSON.parse(text); } catch { /* non-JSON body */ }
 
   if (!res.ok || !data || !data.access_token) {
+    const is429 = res.status === 429;
+    const retryAfterMs = is429 ? (readRetryAfterMs(res, data) || 60000) : 0;
+    const isGlobal = is429 && (
+      (res.headers && res.headers.get && res.headers.get('x-ratelimit-global') === 'true') ||
+      !!(data && data.global)
+    );
+    if (is429) noteDiscordRateLimit(retryAfterMs);
+
     // Discord has two failure shapes:
     //   { "error": "invalid_client" }                       (OAuth errors)
     //   { "redirect_uri": ["Not a well formed URL."] }      (field validation)
@@ -119,7 +174,11 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
     let message = '';
     let fields = [];
     if (data && typeof data === 'object') {
-      fields = Object.keys(data).filter((k) => k !== 'access_token');
+      // "code" is the OAuth field (array) on validation errors, but a number
+      // on generic Discord API errors (e.g. code: 0). Only keep the former.
+      fields = Object.keys(data).filter(
+        (k) => k !== 'access_token' && !(k === 'code' && typeof data[k] === 'number'),
+      );
       if (data.error_description) message = String(data.error_description);
       else if (data.error) message = String(data.error);
       else {
@@ -143,17 +202,21 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
       error_description: data && data.error_description,
       message,
       fields,
+      retry_after_ms: retryAfterMs,
+      global: isGlobal,
       redirect_uri: redirectUri,
       body_bytes: text.length,
     });
     return {
       ok: false,
-      reason: 'discord',
+      reason: is429 ? 'rate_limited' : 'discord',
       status: res.status,
-      error: (data && data.error) || 'unknown_error',
+      error: (data && data.error) || (is429 ? 'rate_limited' : 'unknown_error'),
       description: (data && data.error_description) || '',
       message,
       fields,
+      retryAfterMs,
+      global: isGlobal,
     };
   }
 
@@ -161,6 +224,7 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
 }
 
 async function fetchDiscordUser(accessToken) {
+  if (discordRateLimitRemainingMs() > 0) return null;
   try {
     const res = await fetch(`${DISCORD_API}/users/@me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -168,6 +232,11 @@ async function fetchDiscordUser(accessToken) {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
+      if (res.status === 429) {
+        let data = null;
+        try { data = JSON.parse(text); } catch {}
+        noteDiscordRateLimit(readRetryAfterMs(res, data) || 60000);
+      }
       console.error('[Discord] users/@me failed:', { http_status: res.status, body_bytes: text.length });
       return null;
     }
@@ -185,4 +254,5 @@ module.exports = {
   discordAuthorizeUrl,
   exchangeDiscordCode,
   fetchDiscordUser,
+  discordRateLimitRemainingMs,
 };

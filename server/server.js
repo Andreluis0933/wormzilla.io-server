@@ -11,7 +11,8 @@ const cfg = require('./config');
 const db = require('./database');
 const { encodeResponse } = require('./protocol');
 const { verifyGoogleJWT, verifyTurnstile, validateUsername,
-        discordAuthorizeUrl, exchangeDiscordCode, fetchDiscordUser } = require('./auth');
+        discordAuthorizeUrl, exchangeDiscordCode, fetchDiscordUser,
+        discordRateLimitRemainingMs } = require('./auth');
 const { startGameServer, createSession, getPlayerCount } = require('./gameServer');
 
 // ─── Init (async startup) ──────────────────────────────────────────────────
@@ -296,6 +297,7 @@ const DISCORD_CODE_TTL_MS = 5 * 60 * 1000;
 // Discord failure (invalid_client, invalid_grant, ...) is visible without
 // exposing the client secret, the code, or the token.
 function discordFailureReason(t) {
+  if (t.status === 429 || t.reason === 'rate_limited') return 'rate_limited';
   if (t.reason === 'network') return 'network';
   if (t.error && t.error !== 'unknown_error') {
     return String(t.error).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'unknown_error';
@@ -310,6 +312,11 @@ function discordFailureReason(t) {
 }
 
 function discordFailureHint(t, redirectUri) {
+  if (t.status === 429 || t.reason === 'rate_limited') {
+    const sec = Math.ceil((t.retryAfterMs || 0) / 1000);
+    const wait = sec ? `Wait about ${sec}s` : 'Wait a few minutes';
+    return `Discord is rate-limiting sign-in (HTTP 429). ${wait} before trying again; the server will not call Discord again until then.`;
+  }
   if (t.reason === 'network') return 'The host could not reach discord.com (DNS/firewall/outage).';
   const m = String(t.message || '').toLowerCase();
   const fields = Array.isArray(t.fields) ? t.fields : [];
@@ -332,6 +339,12 @@ function discordFailureHint(t, redirectUri) {
   return 'See https://discord.com/developers/docs/topics/oauth2#authorization-code-grant.';
 }
 
+function discordRateLimitRedirect(res) {
+  const sec = Math.max(1, Math.ceil(discordRateLimitRemainingMs() / 1000));
+  res.set('Retry-After', String(sec));
+  return res.redirect(`/?discord_error=token&discord_reason=rate_limited&retry_after=${sec}`);
+}
+
 app.get('/api/auth/discord/status', rateLimit, (req, res) => {
   const redirectUri = discordRedirectUri(req);
   res.json({
@@ -347,6 +360,7 @@ app.get('/api/auth/discord', (req, res) => {
   if (!cfg.DISCORD_CLIENT_ID || !cfg.DISCORD_CLIENT_SECRET) {
     return res.status(503).send('Discord login is not configured.');
   }
+  if (discordRateLimitRemainingMs() > 0) return discordRateLimitRedirect(res);
   const now = Date.now();
   for (const [s, entry] of discordStates) {
     if (now - entry.issuedAt > DISCORD_STATE_TTL_MS) discordStates.delete(s);
@@ -421,6 +435,7 @@ app.get('/api/auth/discord/callback', async (req, res) => {
       console.warn('[Discord] callback rejected: state replayed after grace window');
       return res.redirect('/?discord_error=state');
     }
+    if (discordRateLimitRemainingMs() > 0) return discordRateLimitRedirect(res);
     const replayed = !!entry.usedAt;
     entry.usedAt = entry.usedAt || now;
     entry.callbacks = (entry.callbacks || 0) + 1;
@@ -443,17 +458,21 @@ app.get('/api/auth/discord/callback', async (req, res) => {
         error_description: tokenData.description,
         message: tokenData.message,
         fields: tokenData.fields,
+        retry_after_ms: tokenData.retryAfterMs || 0,
+        global: !!tokenData.global,
         redirect_uri: entry.redirectUri,
         callback_seq: entry.callbacks,
         code_len: codeLen,
         cached_hits: exchange ? exchange.hits : 0,
         hint: discordFailureHint(tokenData, entry.redirectUri),
       });
+      if (reason === 'rate_limited') return discordRateLimitRedirect(res);
       return res.redirect(`/?discord_error=token&discord_reason=${encodeURIComponent(reason)}`);
     }
 
     const du = await fetchDiscordUser(tokenData.token.access_token);
     if (!du || !du.id) {
+      if (discordRateLimitRemainingMs() > 0) return discordRateLimitRedirect(res);
       return res.redirect('/?discord_error=user');
     }
 
