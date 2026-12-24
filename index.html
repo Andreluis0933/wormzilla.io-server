@@ -437,6 +437,8 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
                     Play as Guest
                   </button>
 
+                  <div id="discordError" class="ha-error" role="alert"></div>
+
                   <div class="ha-hint">
                     Sign in to sync skins &amp; progress.
                   </div>
@@ -1774,24 +1776,80 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
   <script type="text/javascript" src="/js/0tEwHoKWpm.js?a=59"></script>
   <script>
 (function(){
-  var p=new URLSearchParams(location.search);
-  var err=p.get("discord_error");
-  if(err){try{console.warn("Discord login error:",err);}catch(e){}try{history.replaceState(null,"",location.pathname);}catch(e){}}
-  var key=p.get("discord_key");
-  if(!key)return;
   function enc(i){i=encodeURIComponent(i);var e=Math.floor(256*Math.random()),t=e.toString(16).padStart(2,"0");for(var r=0;r<i.length;r++){e=(3793+4513*e)&255;t+=(i.charCodeAt(r)^e).toString(16).padStart(2,"0");}return t;}
   function dec(s){var e="",t=parseInt(s.substring(0,2),16);for(var r=2;r<s.length;r+=2){var c=parseInt(s.substring(r,r+2),16);t=(3793+4513*t)&255;e+=String.fromCharCode(c^t);}return decodeURIComponent(e);}
+  function readCookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):"";}
+  function clearCookie(n){try{document.cookie=n+"=; Max-Age=0; path=/";}catch(e){}}
+  function showError(msg){
+    var el=document.getElementById("discordError");
+    if(!el||!msg)return;
+    el.textContent=msg;
+    el.className="ha-error active";
+  }
+  // Leaves the ?discord_key=... URL behind. This must be a real navigation
+  // (location.replace), not history.replaceState()+location.reload():
+  // in-app browsers/WebViews can block replaceState, and reloading while the
+  // key is still in the URL re-runs this script forever (the callback's state
+  // replay grace lets it keep succeeding for a minute).
+  function leaveKeyUrl(){
+    var clean=location.pathname||"/";
+    try{location.replace(clean);}catch(e){}
+  }
+
+  var p=new URLSearchParams(location.search);
+  var err=p.get("discord_error");
+  var key=p.get("discord_key")||readCookie("wz_dk");
+
+  if(err){
+    var msgs={
+      denied:"Discord sign-in was cancelled.",
+      state:"Discord sign-in expired. Please try again.",
+      token:"Discord sign-in failed. Please try again.",
+      user:"Could not load your Discord profile. Please try again.",
+      server:"Discord sign-in is unavailable right now. Please try again.",
+      banned:"This Discord account is banned."
+    };
+    showError(msgs[err]||msgs.server);
+    // Drop the parameter from the address bar but keep this page (and the
+    // message) on screen. No key means no handoff, so this cannot loop.
+    try{history.replaceState(null,"",location.pathname);}catch(e){}
+  }
+
+  if(!key) return;
+
+  // Process each handoff once. A replayed page load (same key within a few
+  // seconds) bails out instead of navigating again, so a browser that ignores
+  // the navigation above can never produce an endless login loop.
+  var guardKey="wz_dk_guard", last=null;
+  try{ last=JSON.parse(sessionStorage.getItem(guardKey)||"null"); }catch(e){ last=null; }
+  if(last && last.k===key && Date.now()-last.t<8000){
+    clearCookie("wz_dk");
+    leaveKeyUrl();
+    return;
+  }
+  try{ sessionStorage.setItem(guardKey,JSON.stringify({k:key,t:Date.now()})); }catch(e){}
+
+  var saved=false;
   try{
     var raw=localStorage.getItem("wtr_config"),obj={};
     if(raw){try{obj=JSON.parse(raw.charAt(0)==="{"?raw:dec(raw));}catch(e){obj={};}}
     if(!obj||typeof obj!=="object")obj={};
     obj["1ak"]=key;obj["1r"]=238;
     localStorage.setItem("wtr_config",enc(JSON.stringify(obj)));
+    saved=true;
   }catch(e){try{console.warn("discord bridge",e);}catch(_){}}
-  try{history.replaceState(null,"",location.pathname);}catch(e){}
-  location.reload();
+
+  clearCookie("wz_dk");
+
+  if(!saved){
+    // Storage is blocked (private mode / hardened WebView). Stay here with a
+    // message instead of navigating away and silently losing the login.
+    showError("Your browser blocked local storage, so the Discord login could not be saved. Allow storage for this site and try again.");
+    return;
+  }
+  leaveKeyUrl();
 })();
-  </script>
+</script>
 </body>
  
 </html>

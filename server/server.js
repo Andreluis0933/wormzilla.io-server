@@ -327,7 +327,20 @@ app.get('/api/auth/discord/callback', async (req, res) => {
 
     // Hand the session token to the client; it finishes login through the
     // existing key-login flow (the token is the same one /api/key_login/ uses).
-    return res.redirect(`/?discord_key=${encodeURIComponent(user.token)}`);
+    // The same value also goes into a short-lived cookie as a fallback: some
+    // in-app browsers drop query parameters on redirect, and the cookie lets
+    // the page still recover the key in that case.
+    const token = user.token;
+    try {
+      res.cookie('wz_dk', token, {
+        maxAge: 2 * 60 * 1000,
+        path: '/',
+        sameSite: 'lax',
+        secure: req.protocol === 'https',
+        httpOnly: false,
+      });
+    } catch { /* cookies blocked: the query parameter still works */ }
+    return res.redirect(`/?discord_key=${encodeURIComponent(token)}`);
   } catch (err) {
     console.error('[/api/auth/discord/callback]', err);
     return res.redirect('/?discord_error=server');
@@ -349,11 +362,18 @@ app.post('/api/start_game/', upload.none(), (req, res) => {
     // Create a session so game server knows this user
     createSession(token, user.user_id);
 
+    const servers = getActiveServers();
     return res.json({
       code: 200,
-      url: process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('https://', 'wss://') : 'ws://localhost:8080',
+      url: servers[0].b,
       v: 4,
-      t: Date.now(),
+      // The client keeps this string as the label shown in the in-game HUD
+      // header (`k.je` in 0tEwHoKWpm.js) and only ever displays it -- it is
+      // not used as a clock. Sending Date.now() here printed a raw 13-digit
+      // epoch timestamp in the HUD. The server's display name is what the
+      // HUD header expects (it is the same value the server-list click path
+      // passes as k.je).
+      t: servers[0].a,
     });
   } catch (err) {
     console.error('[/api/start_game]', err);

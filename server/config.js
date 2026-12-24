@@ -101,7 +101,11 @@ module.exports = {
   BOOST_COST: 0.003,
   // Fraction of the remaining angle error applied per tick. The flex potion
   // (ability type 1) multiplies this, then the result is clamped to 1.
-  TURN_RATE: 0.30,
+  // 0.30 left a 180-degree mouse flick needing ~0.9s to settle (the head kept
+  // travelling the old way for several ticks), which players read as input
+  // delay. 0.60 settles the same turn in ~0.3s while still smoothing the
+  // angle over a few ticks instead of snapping the head to the cursor.
+  TURN_RATE: 0.60,
 
   // Worm
   // Initial kb chosen so worm spawns with score 12 (kb * 50 = 12 → kb = 0.24).

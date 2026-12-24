@@ -18,6 +18,15 @@ const world = new WorldState();
 // a sane ~TICK_RATE delta instead of a huge one-off spike.
 let lastTickAt = Date.now();
 
+// Sent to a player the moment it dies (wall or worm collision). The client's
+// opcode-5 handler (zk() -> bo()) is the ONLY path that switches to the
+// "you died" state and then shows the result screen; without it a death just
+// looked like a dropped connection ("Something went wrong / NET-000").
+const DEATH_OPCODE = 5;
+// Client closes the socket itself ~3s after opcode 5 (bo() in
+// 0tEwHoKWpm.js); this is only a safety net if that never happens.
+const DEATH_CLOSE_GRACE_MS = 8000;
+
 // Pending session tokens: token -> { userId, expiresAt }
 const pendingSessions = new Map();
 
@@ -67,6 +76,7 @@ function startGameServer(server) {
     });
 
     ws.on('close', () => {
+      if (ws._deathTimer) clearTimeout(ws._deathTimer);
       if (ws._player) {
         handlePlayerDisconnect(ws._player);
       }
@@ -350,11 +360,26 @@ function processKills(kills) {
       } catch {}
     }
 
-    // Close WS
-    try {
-      victim.ws.close(1000, 'dead');
-    } catch {}
+    // Tell the client it died instead of hanging up: the client needs the
+    // explicit death opcode to show the result screen (see DEATH_OPCODE
+    // above). It closes the socket itself a few seconds later.
+    notifyDeath(victim);
   }
+}
+
+function notifyDeath(player) {
+  if (!player.ws) return;
+  try {
+    if (player.ws.readyState === WebSocket.OPEN) {
+      player.ws.send(Buffer.from([DEATH_OPCODE]));
+      player.ws._deathTimer = setTimeout(() => {
+        try { player.ws.close(1000, 'dead'); } catch {}
+      }, DEATH_CLOSE_GRACE_MS);
+      if (player.ws._deathTimer.unref) player.ws._deathTimer.unref();
+      return;
+    }
+  } catch {}
+  try { player.ws.close(1000, 'dead'); } catch {}
 }
 
 // ─── Broadcast ─────────────────────────────────────────────────────────────
