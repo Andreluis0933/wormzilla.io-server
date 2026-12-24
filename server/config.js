@@ -118,6 +118,21 @@ module.exports = {
   GROWTH_FACTOR: 7000,
   MAX_SEGMENTS: 200,
   
+  // Bots (testing only)
+  // Server-side worms with no socket. They wander, eat, dodge the wall and
+  // each other, and respawn when they die. The arena is kept at BOT_COUNT
+  // worms total: each real player that joins replaces one bot.
+  BOT_COUNT: 20,
+  // Cap bot length so bot bodies stay small. Every live worm's full segment
+  // array is broadcast to every real client every tick, so letting 20 bots
+  // grow to the 200-segment cap would multiply packet size and CPU for no
+  // benefit. kb 5 is ~16 segments (see calcSegmentCount).
+  BOT_MAX_KB: 5,
+  BOT_WALL_MARGIN: 80,      // start steering back toward the centre this far from the wall
+  BOT_AVOID_RADIUS: 60,     // steer away from other worms inside this distance
+  BOT_FOOD_SEARCH: 220,     // furthest distance a bot looks for a food target
+  BOT_RETARGET_MS: 900,     // how often a bot picks a new food target
+
   // Auth
   GOOGLE_CLIENT_ID: '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
   TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', // Replace with real secret

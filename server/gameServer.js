@@ -4,7 +4,8 @@ const WebSocket = require('ws');
 const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
 const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId, updateAbilityEffects } = require('./worldState');
-const { checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
+const { checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions, buildFoodGrid } = require('./collision');
+const { maintainBots, updateBotInputs } = require('./bots');
 const db = require('./database');
 
 // ─── Global instances ──────────────────────────────────────────────────────
@@ -103,6 +104,9 @@ function startGameServer(server) {
   });
 
   // ─── Game Loop ─────────────────────────────────────────────────────────
+
+  const botCount = maintainBots(world);
+  console.log(`[GameServer] spawned ${botCount} bot(s)`);
 
   setInterval(gameTick, cfg.TICK_RATE);
 
@@ -253,6 +257,13 @@ function gameTick() {
   const dt = now - lastTickAt;
   lastTickAt = now;
 
+  // Bucket the food once per tick for the eat checks and bot targeting below
+  // (see buildFoodGrid in collision.js).
+  buildFoodGrid(world);
+
+  // Bot steering has to be set before the movement pass.
+  updateBotInputs(world);
+
   // 1. Process inputs & update positions
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
@@ -263,6 +274,9 @@ function gameTick() {
   // 2. Check collisions
   const kills = checkWormCollisions(world);
   processKills(kills);
+
+  // Replace dead bots and free a slot for each real player that joined.
+  maintainBots(world);
 
   // 3. Food & ability collisions for living players
   for (const player of world.players.values()) {
@@ -634,8 +648,17 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   // wrong bytes for any tick where an ability orb was picked up.
 
   // Section 4: New players
-  w.writeVarInt(world.newPlayers.length);
-  for (const p of world.newPlayers) {
+  // The first packet a real player receives carries the whole current roster
+  // (so worms that existed before it connected -- bots or earlier players --
+  // are registered in the client); after that only players that joined since
+  // the previous tick are sent, as before.
+  let roster = world.newPlayers;
+  if (!me.rosterSent) {
+    me.rosterSent = true;
+    roster = Array.from(world.players.values());
+  }
+  w.writeVarInt(roster.length);
+  for (const p of roster) {
     w.writeInt16(p.id);
     w.writeInt16(p.skin_id);
     w.writeInt16(p.eyes_id);

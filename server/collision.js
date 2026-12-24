@@ -61,20 +61,91 @@ function foodGain(player, food) {
 // target position and the food just vanishes with no animation instead of
 // flying into the mouth.
 function consumeFood(player, world, food) {
+  // The per-tick food grid keeps its own references, so a piece already eaten
+  // by another worm this tick can still be visited -- bail out instead of
+  // crediting its value twice.
+  if (!world.food.has(food.id)) return false;
   world.food.delete(food.id);
   food.eaterPlayerId = player.id;
   world.eatenFood.push(food);
   player.kb += foodGain(player, food);
+  return true;
+}
+
+// ─── Food spatial grid ─────────────────────────────────────────────────────
+//
+// A flat scan of the food Map is O(pieces) per worm per tick. With a full
+// arena (~5000 pieces) that is fine for a handful of worms but multiplies by
+// the worm count -- exactly what the bots would make expensive. Bucketing the
+// food into a coarse grid once per tick (buildFoodGrid) turns each worm's eat
+// check into a handful of nearby cells instead of the whole map.
+const FOOD_CELL = 64;
+const FOOD_GRID_OFFSET = 4096;
+
+let foodGrid = null;
+
+function foodCellKey(cx, cy) {
+  return (cx + FOOD_GRID_OFFSET) * 8192 + (cy + FOOD_GRID_OFFSET);
+}
+
+function buildFoodGrid(world) {
+  const grid = new Map();
+  for (const f of world.food.values()) {
+    const cx = Math.floor((f.x + cfg.WORLD_HALF) / FOOD_CELL);
+    const cy = Math.floor((f.y + cfg.WORLD_HALF) / FOOD_CELL);
+    const key = foodCellKey(cx, cy);
+    const cell = grid.get(key);
+    if (cell) cell.push(f);
+    else grid.set(key, [f]);
+  }
+  foodGrid = grid;
+  return grid;
+}
+
+function forEachFoodNear(x, y, radius, fn) {
+  if (!foodGrid) return;
+  const minCx = Math.floor((x - radius + cfg.WORLD_HALF) / FOOD_CELL);
+  const maxCx = Math.floor((x + radius + cfg.WORLD_HALF) / FOOD_CELL);
+  const minCy = Math.floor((y - radius + cfg.WORLD_HALF) / FOOD_CELL);
+  const maxCy = Math.floor((y + radius + cfg.WORLD_HALF) / FOOD_CELL);
+  for (let cx = minCx; cx <= maxCx; cx++) {
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      const cell = foodGrid.get(foodCellKey(cx, cy));
+      if (!cell) continue;
+      for (let i = 0; i < cell.length; i++) fn(cell[i]);
+    }
+  }
+}
+
+// Nearest food piece within maxR of (x, y), or null. Used by the bots to pick
+// a target; relies on the grid built for the current tick.
+function findNearestFood(x, y, maxR) {
+  if (!foodGrid) return null;
+  let best = null;
+  let bestD2 = maxR * maxR;
+  forEachFoodNear(x, y, maxR, (food) => {
+    const d2 = dist2(x, y, food.x, food.y);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = food;
+    }
+  });
+  return best;
 }
 
 function checkFoodCollision(player, world) {
   const eatRadius = player.getRadius() * FOOD_EAT_RADIUS_MULT;
   const eatR2 = eatRadius * eatRadius;
   const eaten = [];
-  for (const [id, food] of world.food) {
-    if (dist2(player.headX, player.headY, food.x, food.y) < eatR2) {
+  const consider = (food) => {
+    if (world.food.has(food.id) && dist2(player.headX, player.headY, food.x, food.y) < eatR2) {
       eaten.push(food);
     }
+  };
+  if (foodGrid) {
+    forEachFoodNear(player.headX, player.headY, eatRadius, consider);
+  } else {
+    for (const food of world.food.values()) consider(food);
   }
   for (const food of eaten) {
     consumeFood(player, world, food);
@@ -95,11 +166,20 @@ function checkMagnetCollision(player, world) {
   const radius = Math.max(cfg.MAGNET_MIN_RADIUS, player.getRadius() * cfg.MAGNET_RADIUS_MULT);
   const r2 = radius * radius;
   let eaten = 0;
-  for (const [id, food] of world.food) {
-    if (eaten >= cfg.MAGNET_EATS_PER_TICK) break;
-    if (dist2(player.headX, player.headY, food.x, food.y) < r2) {
-      consumeFood(player, world, food);
+  const consider = (food) => {
+    if (eaten >= cfg.MAGNET_EATS_PER_TICK) return;
+    if (world.food.has(food.id) &&
+        dist2(player.headX, player.headY, food.x, food.y) < r2 &&
+        consumeFood(player, world, food)) {
       eaten++;
+    }
+  };
+  if (foodGrid) {
+    forEachFoodNear(player.headX, player.headY, radius, consider);
+  } else {
+    for (const food of world.food.values()) {
+      if (eaten >= cfg.MAGNET_EATS_PER_TICK) break;
+      consider(food);
     }
   }
   return eaten;
@@ -215,4 +295,4 @@ function checkWormCollisions(world) {
   return kills;
 }
 
-module.exports = { checkWall, checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions };
+module.exports = { checkWall, checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions, buildFoodGrid, findNearestFood };

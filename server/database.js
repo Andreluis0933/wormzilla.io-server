@@ -165,6 +165,9 @@ async function init() {
   // account's public id is stable across restarts.
   migrateUserIds();
 
+  // Owner-only permanent VIP (see ensureOwnerVip).
+  ensureOwnerVip();
+
   // Auto-save every 30s
   setInterval(saveDb, 30000).unref();
 
@@ -268,6 +271,28 @@ function migrateUserIds() {
     saveDb();
     console.log(`[DB] migrated ${changed} account id(s) to gg_<20 digits>`);
   }
+}
+
+// ─── Owner permanent VIP ───────────────────────────────────────────────────
+// One account gets VIP forever so the owner can test VIP features without
+// paying. This is intentionally a hard-coded, idempotent DB update and NOT an
+// endpoint/button: no player can trigger it, and it only ever touches this one
+// user_id. "Permanent" is a far-future vip_expires so every existing
+// premium check (formatUserResponse, the client's M["premium"]) sees it as
+// active. role is raised to at least 1 as well.
+const OWNER_USER_ID = 'gg_82360287812923998093';
+const OWNER_VIP_EXPIRES = '9999-12-31T23:59:59.000Z';
+const OWNER_VIP_MIN_EXPIRES = new Date('9000-01-01T00:00:00.000Z');
+
+function ensureOwnerVip() {
+  const user = queryOne('SELECT vip_expires, role FROM users WHERE user_id = ?', [OWNER_USER_ID]);
+  if (!user) return;
+  const alreadyPermanent =
+    user.vip_expires && new Date(user.vip_expires) > OWNER_VIP_MIN_EXPIRES && (user.role || 0) >= 1;
+  if (alreadyPermanent) return;
+  db.run('UPDATE users SET vip_expires=?, role=MAX(role,1) WHERE user_id=?', [OWNER_VIP_EXPIRES, OWNER_USER_ID]);
+  saveDb();
+  console.log(`[DB] permanent VIP ensured for owner account ${OWNER_USER_ID}`);
 }
 
 // ─── User creation ─────────────────────────────────────────────────────────

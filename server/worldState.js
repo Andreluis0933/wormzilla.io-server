@@ -123,6 +123,7 @@ class Player {
     // State
     this.dead = false;
     this.spectating = false;
+    this.isBot = false;      // server-driven worm with no socket (see bots.js)
     this.joinedAt = Date.now();
     // Tracks whether this player's own worm has been sent at least once in
     // buildUpdatePacket's Section 6 (worm position array). The client's
@@ -134,6 +135,12 @@ class Player {
     // invisible forever, even though Section 11 keeps updating its position
     // correctly every tick after that.
     this.selfRendered = false;
+    // The client only creates a worm render object from the "new players"
+    // section (hl() -> this.h.xb[id]); Section 6 silently skips ids it never
+    // saw there. A client that joins after other worms (bots, or earlier
+    // players) already exist therefore needs the full roster once, otherwise
+    // those worms never appear for it.
+    this.rosterSent = false;
   }
 
   _initSegments() {
@@ -274,6 +281,14 @@ class WorldState {
     this.newFood.push(...this.food.values());
     // Add all existing abilities to newAbilities
     this.newAbilities.push(...this.abilities.values());
+  }
+
+  // Bots use this instead of addPlayer: they never receive a packet, so the
+  // initial food/ability dump addPlayer performs would only inflate the
+  // broadcast for every real client without the bot ever reading it.
+  addBot(player) {
+    this.players.set(player.id, player);
+    this.newPlayers.push(player);
   }
 
   removePlayer(id) {
