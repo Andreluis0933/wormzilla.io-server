@@ -140,6 +140,25 @@ function rateLimit(req, res, next) {
   next();
 }
 
+// Tighter bucket for the unauthenticated VIP lookup: 5 requests/minute per IP.
+const vipStatusLog = new Map();
+function vipStatusRateLimit(req, res, next) {
+  const ip = getIP(req);
+  const now = Date.now();
+  const cutoff = now - 60000;
+  const recent = (vipStatusLog.get(ip) || []).filter(t => t > cutoff);
+  recent.push(now);
+  vipStatusLog.set(ip, recent);
+  // Drop IPs that have gone quiet so the map cannot grow without bound.
+  if (vipStatusLog.size > 5000) {
+    for (const [key, times] of vipStatusLog) {
+      if (!times.some(t => t > cutoff)) vipStatusLog.delete(key);
+    }
+  }
+  if (recent.length > 5) return res.status(429).send('Too Many Requests');
+  next();
+}
+
 // ─── Routes ────────────────────────────────────────────────────────────────
 
 // Serve registry file directly (already XOR-encoded)
@@ -610,6 +629,36 @@ app.post('/api/nick-change/', upload.none(), async (req, res) => {
     console.error('[/api/nick-change]', err);
     res.status(500).send('Internal error');
   }
+});
+
+// ─── GET /api/vip-status/:id ──────────────────────────────────────────
+// Read-only lookup: does the account behind a public gg_<20 digits> id have an
+// active VIP, and when does it expire? Returns nothing else -- no username,
+// mail, token, role or stats -- and never writes. The id space is 10^20, so
+// the route cannot be used to walk the user table.
+
+app.get('/api/vip-status/:id', vipStatusRateLimit, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const id = String(req.params.id || '').trim();
+  if (!/^gg_\d{20}$/.test(id)) {
+    return res.status(400).json({ code: 400, a: 'Invalid player id.' });
+  }
+
+  const user = db.findByUserId(id);
+  if (!user) return res.status(404).json({ code: 404, a: 'Player not found.' });
+
+  // Same rule formatUserResponse() uses for "premium": vip_expires in the
+  // future means active. Stored values are ISO strings; guard against junk.
+  const expiresAt = user.vip_expires ? new Date(user.vip_expires) : null;
+  const hasExpiry = !!expiresAt && !Number.isNaN(expiresAt.getTime());
+
+  return res.json({
+    code: 200,
+    data: {
+      vip: hasExpiry && expiresAt > new Date(),
+      expires: hasExpiry ? expiresAt.toISOString() : null,
+    },
+  });
 });
 
 // ─── POST /api/gift_vip/ ──────────────────────────────────────────────────
