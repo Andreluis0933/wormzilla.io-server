@@ -39,12 +39,12 @@ function checkWall(player) {
 // real size, just more forgiving than touching it exactly.
 const FOOD_EAT_RADIUS_MULT = 2.5;
 
-// Food value is multiplied by the strongest active grow potion (x2/x5/x10).
+// Food value is whatever the piece is worth (decided at spawn: 1-5 points for
+// a candy, a slice of the victim's mass for a dead worm's chunk -- see
+// Food.kbValue), multiplied by the strongest active grow potion.
 function foodGain(player, food) {
-  const base = food.isBodyFood
-    ? Math.max(0.002, food.sizeTier * 0.008)
-    : (Math.floor(Math.random() * 5) + 5000) / 50; // random 1-5 score (kb unit)
-  return base * (player.abilityEffects ? player.abilityEffects.growMult : 1);
+  const grow = player.abilityEffects ? player.abilityEffects.growMult : 1;
+  return food.kbValue * grow;
 }
 
 // NOTE: pushes the full food object, not just food.id. The wire protocol

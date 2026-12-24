@@ -164,7 +164,15 @@ class Food {
     this.type = type !== undefined ? type : Math.floor(Math.random() * cfg.FOOD_TYPES);
     this.sizeTier = sizeTier !== undefined ? sizeTier : 1;
     this.isBodyFood = false;
+    // Mass this piece is worth, in kb (HUD points = kb * 50). Decided at spawn
+    // so a candy is worth the same 1-5 points to whoever eats it.
+    this.kbValue = randomFoodKb();
   }
+}
+
+function randomFoodKb() {
+  const span = cfg.FOOD_SCORE_MAX - cfg.FOOD_SCORE_MIN + 1;
+  return (cfg.FOOD_SCORE_MIN + Math.floor(Math.random() * span)) / 50;
 }
 
 function spawnFood() {
@@ -285,10 +293,13 @@ class WorldState {
   spawnBodyFood(player) {
     const segs = player.segments;
     const bodyFoods = [];
-    const step = Math.max(1, Math.floor(segs.length / 50)); // limit body food count
+    const step = Math.max(1, Math.floor(segs.length / cfg.BODY_FOOD_MAX_CHUNKS));
+    const chunks = Math.ceil(segs.length / step);
+    const chunkKb = chunks > 0 ? (player.kb * cfg.BODY_FOOD_SHARE) / chunks : 0;
     for (let i = 0; i < segs.length; i += step) {
       const f = new Food(segs[i].x, segs[i].y, cfg.FOOD_TYPES - 1, 3);
       f.isBodyFood = true;
+      f.kbValue = chunkKb;
       this.food.set(f.id, f);
       bodyFoods.push(f);
     }

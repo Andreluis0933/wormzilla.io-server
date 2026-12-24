@@ -27,7 +27,18 @@ module.exports = {
   // "Cannot read properties of undefined (reading 'Ja')" the next render
   // frame (T.ol.De.prototype.rc reading that undefined value's .Ja field).
   FOOD_TYPES: 34,
-  FOOD_VALUE: 0.005,
+  // Food mass. Every score display is floor(kb * 50) (see Player.getScore), so
+  // points -> kb is pts / 50. A common candy is worth 1-5 points: wormate.io
+  // pops a "+1" on a candy pickup and its worms only reach the thousands after
+  // a long run, so growth has to come from eating many of them, not from one.
+  FOOD_SCORE_MIN: 1,
+  FOOD_SCORE_MAX: 5,
+  // A dead worm leaves its body as up to BODY_FOOD_MAX_CHUNKS pieces that
+  // together carry this share of the victim's mass -- killing a grown worm
+  // pays far more than a candy, and the bigger the victim the fatter the
+  // chunks become.
+  BODY_FOOD_SHARE: 0.5,
+  BODY_FOOD_MAX_CHUNKS: 50,
   
   // Ability orbs (potions)
   ABILITY_COUNT_MAX: 50,
