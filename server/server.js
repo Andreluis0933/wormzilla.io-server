@@ -421,12 +421,16 @@ app.post('/api/nick-change/', upload.none(), async (req, res) => {
 app.post('/api/gift_vip/', upload.none(), (req, res) => {
   try {
     const tokenA = req.body.a || '';
-    const usernameB = req.body.b || '';
+    const playerId = (req.body.b || '').trim();
 
     const giver = db.findByToken(tokenA);
     if (!giver) return res.json({ code: 201 });
 
-    const receiver = db.findByUsername(usernameB);
+    // The client asks for the receiver's player id (the gg_<20 digits> shown in
+    // Settings) and then reuses that same string as gift_id on
+    // /api/verify_purchase/. Accepting the username too keeps the older gift
+    // flow working.
+    const receiver = db.findByUserId(playerId) || db.findByUsername(playerId);
     if (!receiver) return res.json({ code: 202 });
 
     return res.json({ code: 200, receiver_id: receiver.user_id });
@@ -444,8 +448,12 @@ app.post('/api/verify_purchase/', upload.none(), (req, res) => {
     const user = db.findByToken(token || '');
     if (!user) return res.json({ code: 201 });
 
-    // Grant VIP based on product
-    const targetUser = gift_id ? db.findByUserId(gift_id) : user;
+    // Grant VIP based on product. gift_id is the receiver's player id
+    // (gg_<20 digits>); username is accepted as a fallback.
+    const giftId = (gift_id || '').trim();
+    const targetUser = giftId
+      ? (db.findByUserId(giftId) || db.findByUsername(giftId))
+      : user;
     if (!targetUser) return res.json({ code: 202 });
 
     if (product_id && product_id.includes('vip')) {

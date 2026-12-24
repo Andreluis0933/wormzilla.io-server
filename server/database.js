@@ -3,6 +3,7 @@
 const initSqlJs = require('sql.js');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const cfg = require('./config');
 
@@ -160,6 +161,10 @@ async function init() {
   } catch { /* ignore */ }
   saveDb();
 
+  // Idempotent: only rows still on the old UUID format are rewritten, so an
+  // account's public id is stable across restarts.
+  migrateUserIds();
+
   // Auto-save every 30s
   setInterval(saveDb, 30000).unref();
 
@@ -229,10 +234,46 @@ function findByUserId(uid) {
   return queryOne('SELECT * FROM users WHERE user_id = ?', [uid]);
 }
 
+// ─── Public player id ──────────────────────────────────────────────────────
+// Every account is identified by "gg_" + 20 digits (e.g. gg_12345678901234567890).
+// This id is what the player sees in Settings, copies, and types to receive a
+// gifted VIP, so it is generated once, stored in users.user_id, and never
+// rewritten afterwards except by the one-time format migration below.
+const PUBLIC_ID_LENGTH = 20;
+const PUBLIC_ID_RE = new RegExp(`^gg_\\d{${PUBLIC_ID_LENGTH}}$`);
+
+function generateUserId() {
+  for (;;) {
+    let digits = '';
+    for (let i = 0; i < PUBLIC_ID_LENGTH; i++) digits += crypto.randomInt(0, 10);
+    const id = `gg_${digits}`;
+    if (!queryOne('SELECT 1 AS taken FROM users WHERE user_id = ?', [id])) return id;
+  }
+}
+
+// Rewrites accounts created before this id format (they used a UUID) so that
+// every row matches gg_<20 digits>. The Discord/Google link lives in its own
+// column, so the account itself -- stats, coins, VIP, token -- is untouched.
+function migrateUserIds() {
+  const rows = queryAll('SELECT rowid AS rid, user_id FROM users');
+  let changed = 0;
+  for (const row of rows) {
+    if (PUBLIC_ID_RE.test(row.user_id || '')) continue;
+    // Raw handle instead of run(): one bulk save at the end beats rewriting
+    // the whole DB image (file + Postgres) once per row.
+    db.run('UPDATE users SET user_id = ? WHERE rowid = ?', [generateUserId(), row.rid]);
+    changed++;
+  }
+  if (changed > 0) {
+    saveDb();
+    console.log(`[DB] migrated ${changed} account id(s) to gg_<20 digits>`);
+  }
+}
+
 // ─── User creation ─────────────────────────────────────────────────────────
 
 function createUser({ google_id, discord_id, username, mail }) {
-  const user_id = uuidv4();
+  const user_id = generateUserId();
   const token = uuidv4();
   const now = new Date();
   const expires = new Date(now.getTime() + cfg.TOKEN_EXPIRE_DAYS * 86400000);
@@ -362,6 +403,8 @@ module.exports = {
   findByUsername,
   findByUserId,
   createUser,
+  generateUserId,
+  migrateUserIds,
   updateStats,
   getLeaderboard,
   updateUsername,

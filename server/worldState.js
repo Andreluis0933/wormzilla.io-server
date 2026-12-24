@@ -70,7 +70,7 @@ function collisionRadius(kb) {
 
 class Player {
   constructor({ userId, token, username, role, skin_id, eyes_id, mouth_id, hat_id, glasses_id, zoom, custom_color, ws }) {
-    this.userId = userId;       // DB UUID
+    this.userId = userId;       // account id (gg_<20 digits>)
     this.token = token;
     this.id = genPlayerId();    // int16 game ID
     this.username = username;
