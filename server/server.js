@@ -333,7 +333,9 @@ function discordFailureReason(t) {
 function discordFailureHint(t, redirectUri) {
   if (t.status === 429 || t.reason === 'rate_limited') {
     const sec = Math.ceil((t.retryAfterMs || 0) / 1000);
-    const wait = sec ? `Wait about ${sec}s` : 'Wait a few minutes';
+    const wait = !sec ? 'Wait a few minutes'
+      : sec >= 120 ? `Wait about ${Math.ceil(sec / 60)} minutes`
+      : `Wait about ${sec}s`;
     return `Discord is rate-limiting sign-in (HTTP 429). ${wait} before trying again; the server will not call Discord again until then.`;
   }
   if (t.reason === 'network') return 'The host could not reach discord.com (DNS/firewall/outage).';

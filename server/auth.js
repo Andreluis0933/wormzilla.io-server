@@ -21,20 +21,58 @@ function noteDiscordRateLimit(retryAfterMs) {
   discordRateLimitedUntil = Math.max(discordRateLimitedUntil, Date.now() + ms);
 }
 
-function readRetryAfterMs(res, data) {
-  let fromHeader = 0;
-  const header = res.headers && res.headers.get ? res.headers.get('retry-after') : null;
-  if (header) {
-    const sec = Number(header);
-    if (Number.isFinite(sec)) fromHeader = Math.max(0, sec * 1000);
+// Discord reports a 429 delay twice: the standard Retry-After header (seconds,
+// fixed by the HTTP spec) and a "retry_after" field in the JSON body, whose
+// unit is the ambiguous one. The two were previously combined with Math.max(),
+// so a body value in milliseconds beat a correct seconds header and multiplied
+// the cooldown by 1000 (a 3.5s limit became ~58 minutes). Now the header wins
+// whenever it is present, the body is only a fallback and is read as seconds
+// (what Discord documents), and every raw value is logged so the unit is
+// verifiable from the next 429 instead of guessed. Never guess ms here: an
+// over-long cooldown only delays sign-in, while a too-short one hammers
+// Discord for the whole ban.
+function discordRetryAfterMs(res, data, context) {
+  const headerRaw = res.headers && res.headers.get ? res.headers.get('retry-after') : null;
+  const resetRaw = res.headers && res.headers.get ? res.headers.get('x-ratelimit-reset-after') : null;
+  const bodyRaw = data && data.retry_after !== undefined && data.retry_after !== null
+    ? data.retry_after : null;
+
+  let headerMs = 0;
+  if (headerRaw !== null) {
+    const sec = Number(headerRaw);
+    if (Number.isFinite(sec)) headerMs = Math.max(0, sec * 1000);
     else {
-      const at = Date.parse(header);
-      if (Number.isFinite(at)) fromHeader = Math.max(0, at - Date.now());
+      const at = Date.parse(headerRaw);
+      if (Number.isFinite(at)) headerMs = Math.max(0, at - Date.now());
     }
   }
-  const raw = data ? Number(data.retry_after) : NaN;
-  const fromBody = Number.isFinite(raw) ? Math.max(0, raw * 1000) : 0;
-  return Math.max(fromHeader, fromBody);
+
+  let resetMs = 0;
+  if (resetRaw !== null) {
+    const sec = Number(resetRaw);
+    if (Number.isFinite(sec)) resetMs = Math.max(0, sec * 1000);
+  }
+
+  const bodyNum = bodyRaw === null ? NaN : Number(bodyRaw);
+  const bodyMs = Number.isFinite(bodyNum) ? Math.max(0, bodyNum * 1000) : 0;
+
+  const ms = headerMs || resetMs || bodyMs;
+  const source = headerMs ? 'retry-after header'
+    : resetMs ? 'x-ratelimit-reset-after header'
+    : bodyMs ? 'body retry_after (seconds)'
+    : 'none';
+
+  console.error('[Discord] 429 raw rate limit', {
+    context: context || '',
+    retry_after_body_raw: bodyRaw,
+    retry_after_header_raw: headerRaw,
+    reset_after_header_raw: resetRaw,
+    body_global_raw: data ? data.global : undefined,
+    interpreted_ms: ms,
+    source,
+  });
+
+  return ms;
 }
 
 const googleClient = new OAuth2Client(cfg.GOOGLE_CLIENT_ID);
@@ -159,7 +197,7 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
 
   if (!res.ok || !data || !data.access_token) {
     const is429 = res.status === 429;
-    const retryAfterMs = is429 ? (readRetryAfterMs(res, data) || 60000) : 0;
+    const retryAfterMs = is429 ? (discordRetryAfterMs(res, data, 'oauth2/token') || 60000) : 0;
     const isGlobal = is429 && (
       (res.headers && res.headers.get && res.headers.get('x-ratelimit-global') === 'true') ||
       !!(data && data.global)
@@ -202,10 +240,15 @@ async function exchangeDiscordCode({ code, clientId, clientSecret, redirectUri }
       error_description: data && data.error_description,
       message,
       fields,
+      retry_after_raw: data ? data.retry_after : undefined,
       retry_after_ms: retryAfterMs,
       global: isGlobal,
       redirect_uri: redirectUri,
       body_bytes: text.length,
+      // 429/4xx bodies carry no secrets (message, retry_after, global, error
+      // codes), so the raw text is safe to log and is what makes a unit
+      // mismatch on retry_after diagnosable from Render's log.
+      body_raw: text.slice(0, 300),
     });
     return {
       ok: false,
@@ -235,7 +278,7 @@ async function fetchDiscordUser(accessToken) {
       if (res.status === 429) {
         let data = null;
         try { data = JSON.parse(text); } catch {}
-        noteDiscordRateLimit(readRetryAfterMs(res, data) || 60000);
+        noteDiscordRateLimit(discordRetryAfterMs(res, data, 'users/@me') || 60000);
       }
       console.error('[Discord] users/@me failed:', { http_status: res.status, body_bytes: text.length });
       return null;
