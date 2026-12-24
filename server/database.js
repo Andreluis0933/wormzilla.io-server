@@ -16,6 +16,72 @@ function getDb() {
   return db;
 }
 
+// ─── Durable backing store (PostgreSQL) ────────────────────────────────────
+// The game DB is a single in-memory SQLite image. When DATABASE_URL is set we
+// persist that whole image to Postgres so data survives Render redeploys
+// (Render's local disk is ephemeral). Without DATABASE_URL it stays file-only.
+let pgPool = null;
+let pgSaveTimer = null;
+let pgSaving = false;
+
+function pgEnabled() {
+  return !!process.env.DATABASE_URL;
+}
+
+function getPgPool() {
+  if (!pgEnabled()) return null;
+  if (!pgPool) {
+    try {
+      const { Pool } = require('pg');
+      pgPool = new Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
+        max: 3,
+        connectionTimeoutMillis: 8000,
+      });
+      pgPool.on('error', (e) => console.error('[DB][pg] pool error:', e.message));
+    } catch (e) {
+      console.error('[DB][pg] driver not available:', e.message);
+      return null;
+    }
+  }
+  return pgPool;
+}
+
+async function pgLoadImage() {
+  const pool = getPgPool();
+  if (!pool) return null;
+  await pool.query(
+    'CREATE TABLE IF NOT EXISTS game_db (id INTEGER PRIMARY KEY, data BYTEA NOT NULL, updated_at TIMESTAMPTZ DEFAULT now())'
+  );
+  const res = await pool.query('SELECT data FROM game_db WHERE id = 1');
+  return res.rows.length ? Buffer.from(res.rows[0].data) : null;
+}
+
+async function pgFlush() {
+  const pool = getPgPool();
+  if (!pool || !db || pgSaving) return;
+  pgSaving = true;
+  try {
+    const data = Buffer.from(db.export());
+    await pool.query(
+      'INSERT INTO game_db (id, data, updated_at) VALUES (1, $1, now()) ' +
+      'ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()',
+      [data]
+    );
+  } catch (e) {
+    console.error('[DB][pg] save error:', e.message);
+  } finally {
+    pgSaving = false;
+  }
+}
+
+function schedulePgSave() {
+  if (!pgEnabled() || pgSaveTimer) return;
+  pgSaveTimer = setTimeout(() => { pgSaveTimer = null; pgFlush(); }, 1000);
+  if (pgSaveTimer.unref) pgSaveTimer.unref();
+}
+
 function saveDb() {
   try {
     const data = db.export();
@@ -23,12 +89,23 @@ function saveDb() {
   } catch (e) {
     console.error('[DB] save error:', e.message);
   }
+  schedulePgSave();
 }
 
 async function init() {
   if (db) return db;
   SQL = await initSqlJs();
-  if (fs.existsSync(DB_PATH)) {
+
+  let pgImage = null;
+  try {
+    pgImage = await pgLoadImage();
+  } catch (e) {
+    console.error('[DB][pg] load error:', e.message);
+  }
+
+  if (pgImage) {
+    db = new SQL.Database(pgImage);
+  } else if (fs.existsSync(DB_PATH)) {
     const data = fs.readFileSync(DB_PATH);
     db = new SQL.Database(data);
   } else {
@@ -41,6 +118,7 @@ async function init() {
       user_id TEXT UNIQUE NOT NULL,
       token TEXT UNIQUE NOT NULL,
       google_id TEXT UNIQUE,
+      discord_id TEXT UNIQUE,
       username TEXT UNIQUE NOT NULL,
       mail TEXT,
       level INTEGER DEFAULT 1,
@@ -73,11 +151,31 @@ async function init() {
   `);
   saveDb();
 
+  // Migration: add discord_id to databases created before Discord login.
+  try {
+    db.run('ALTER TABLE users ADD COLUMN discord_id TEXT');
+  } catch { /* column already exists */ }
+  try {
+    db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord ON users(discord_id)');
+  } catch { /* ignore */ }
+  saveDb();
+
   // Auto-save every 30s
   setInterval(saveDb, 30000).unref();
 
+  // First boot with Postgres but no stored image: seed it from the local DB
+  // so the current users (including discord_id) are migrated immediately.
+  if (pgEnabled() && !pgImage) {
+    await pgFlush();
+  }
+
   // Save on exit
   process.on('exit', saveDb);
+
+  // Render sends SIGTERM on redeploy; flush to Postgres before exiting.
+  const flushAndExit = async () => { try { await pgFlush(); } catch { /* ignore */ } process.exit(0); };
+  process.once('SIGTERM', flushAndExit);
+  process.once('SIGINT', flushAndExit);
 
   return db;
 }
@@ -119,6 +217,10 @@ function findByGoogleId(gid) {
   return queryOne('SELECT * FROM users WHERE google_id = ?', [gid]);
 }
 
+function findByDiscordId(did) {
+  return queryOne('SELECT * FROM users WHERE discord_id = ?', [did]);
+}
+
 function findByUsername(name) {
   return queryOne('SELECT * FROM users WHERE username = ?', [name]);
 }
@@ -129,7 +231,7 @@ function findByUserId(uid) {
 
 // ─── User creation ─────────────────────────────────────────────────────────
 
-function createUser({ google_id, username, mail }) {
+function createUser({ google_id, discord_id, username, mail }) {
   const user_id = uuidv4();
   const token = uuidv4();
   const now = new Date();
@@ -137,9 +239,9 @@ function createUser({ google_id, username, mail }) {
   const texp = expires.toISOString();
 
   run(`
-    INSERT INTO users (user_id, token, google_id, username, mail, token_expires, texp, owned_skins)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `, [user_id, token, google_id || null, username, mail || null, expires.toISOString(), texp, JSON.stringify(['1'])]);
+    INSERT INTO users (user_id, token, google_id, discord_id, username, mail, token_expires, texp, owned_skins)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [user_id, token, google_id || null, discord_id || null, username, mail || null, expires.toISOString(), texp, JSON.stringify(['1'])]);
 
   return findByToken(token);
 }
@@ -256,6 +358,7 @@ module.exports = {
   queryOne,
   findByToken,
   findByGoogleId,
+  findByDiscordId,
   findByUsername,
   findByUserId,
   createUser,

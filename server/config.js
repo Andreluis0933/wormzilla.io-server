@@ -73,6 +73,12 @@ module.exports = {
   GOOGLE_CLIENT_ID: '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
   TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', // Replace with real secret
   TURNSTILE_VERIFY_URL: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+
+  // Discord OAuth2 (set these as environment variables on the host)
+  DISCORD_CLIENT_ID: process.env.DISCORD_CLIENT_ID || '',
+  DISCORD_CLIENT_SECRET: process.env.DISCORD_CLIENT_SECRET || '',
+  // Optional override; defaults to <request origin>/api/auth/discord/callback
+  DISCORD_REDIRECT_URI: process.env.DISCORD_REDIRECT_URI || '',
   
   // Token
   TOKEN_EXPIRE_DAYS: 30,

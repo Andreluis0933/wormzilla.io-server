@@ -424,6 +424,13 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
                     </div>
                   </button>
  
+                  <button id="btnDiscord" type="button"
+                    onclick="window.location.href='/api/auth/discord'"
+                    style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:400px;margin:12px auto 0;height:48px;border-radius:24px;border:0;background:#5865F2;color:#fff;font-size:15px;font-weight:600;cursor:pointer;">
+                    <img src="/img/discord.webp" alt="" style="width:22px;height:22px;" />
+                    <span>Sign in with Discord</span>
+                  </button>
+
                   <div class="ha-hint">
                     Sign in to sync skins &amp; progress.
                   </div>
@@ -1759,6 +1766,26 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
   <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script type="text/javascript" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>s
   <script type="text/javascript" src="/js/0tEwHoKWpm.js?a=58"></script>
+  <script>
+(function(){
+  var p=new URLSearchParams(location.search);
+  var err=p.get("discord_error");
+  if(err){try{console.warn("Discord login error:",err);}catch(e){}try{history.replaceState(null,"",location.pathname);}catch(e){}}
+  var key=p.get("discord_key");
+  if(!key)return;
+  function enc(i){i=encodeURIComponent(i);var e=Math.floor(256*Math.random()),t=e.toString(16).padStart(2,"0");for(var r=0;r<i.length;r++){e=(3793+4513*e)&255;t+=(i.charCodeAt(r)^e).toString(16).padStart(2,"0");}return t;}
+  function dec(s){var e="",t=parseInt(s.substring(0,2),16);for(var r=2;r<s.length;r+=2){var c=parseInt(s.substring(r,r+2),16);t=(3793+4513*t)&255;e+=String.fromCharCode(c^t);}return decodeURIComponent(e);}
+  try{
+    var raw=localStorage.getItem("wtr_config"),obj={};
+    if(raw){try{obj=JSON.parse(raw.charAt(0)==="{"?raw:dec(raw));}catch(e){obj={};}}
+    if(!obj||typeof obj!=="object")obj={};
+    obj["1ak"]=key;obj["1r"]=238;
+    localStorage.setItem("wtr_config",enc(JSON.stringify(obj)));
+  }catch(e){try{console.warn("discord bridge",e);}catch(_){}}
+  try{history.replaceState(null,"",location.pathname);}catch(e){}
+  location.reload();
+})();
+  </script>
 </body>
  
 </html>

@@ -3,18 +3,23 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 
 const cfg = require('./config');
 const db = require('./database');
 const { encodeResponse } = require('./protocol');
-const { verifyGoogleJWT, verifyTurnstile, validateUsername } = require('./auth');
+const { verifyGoogleJWT, verifyTurnstile, validateUsername,
+        discordAuthorizeUrl, exchangeDiscordCode, fetchDiscordUser } = require('./auth');
 const { startGameServer, createSession, getPlayerCount } = require('./gameServer');
 
 // ─── Init (async startup) ──────────────────────────────────────────────────
 // db.init() is called in startServer() below
 
 const app = express();
+// Render terminates TLS in front of the app; trust the proxy so req.protocol
+// (used to build the Discord redirect URI) is https.
+app.set('trust proxy', true);
 const upload = multer({ storage: multer.memoryStorage() });
 
 // Serve static files from parent directory (client files)
@@ -168,6 +173,92 @@ app.post('/api/key_login/', rateLimit, upload.none(), (req, res) => {
   } catch (err) {
     console.error('[/api/key_login]', err);
     res.status(500).send('Internal error');
+  }
+});
+
+// ─── Discord OAuth2 login ──────────────────────────────────────────────────
+
+// Short-lived CSRF state tokens (single-instance server).
+const discordStates = new Map();
+const DISCORD_STATE_TTL_MS = 10 * 60 * 1000;
+
+function discordRedirectUri(req) {
+  return cfg.DISCORD_REDIRECT_URI ||
+    `${req.protocol}://${req.get('host')}/api/auth/discord/callback`;
+}
+
+app.get('/api/auth/discord', (req, res) => {
+  if (!cfg.DISCORD_CLIENT_ID || !cfg.DISCORD_CLIENT_SECRET) {
+    return res.status(503).send('Discord login is not configured.');
+  }
+  const now = Date.now();
+  for (const [s, t] of discordStates) {
+    if (now - t > DISCORD_STATE_TTL_MS) discordStates.delete(s);
+  }
+  const state = crypto.randomBytes(16).toString('hex');
+  discordStates.set(state, now);
+
+  return res.redirect(discordAuthorizeUrl({
+    clientId: cfg.DISCORD_CLIENT_ID,
+    redirectUri: discordRedirectUri(req),
+    state,
+  }));
+});
+
+app.get('/api/auth/discord/callback', async (req, res) => {
+  try {
+    if (!cfg.DISCORD_CLIENT_ID || !cfg.DISCORD_CLIENT_SECRET) {
+      return res.status(503).send('Discord login is not configured.');
+    }
+    const { code, state } = req.query;
+    const issued = state ? discordStates.get(state) : null;
+    if (!code || !issued || Date.now() - issued > DISCORD_STATE_TTL_MS) {
+      return res.redirect('/?discord_error=state');
+    }
+    discordStates.delete(state);
+
+    const tokenData = await exchangeDiscordCode({
+      code,
+      clientId: cfg.DISCORD_CLIENT_ID,
+      clientSecret: cfg.DISCORD_CLIENT_SECRET,
+      redirectUri: discordRedirectUri(req),
+    });
+    if (!tokenData || !tokenData.access_token) {
+      return res.redirect('/?discord_error=token');
+    }
+
+    const du = await fetchDiscordUser(tokenData.access_token);
+    if (!du || !du.id) {
+      return res.redirect('/?discord_error=user');
+    }
+
+    let user = db.findByDiscordId(String(du.id));
+    if (!user) {
+      let base = (du.global_name || du.username || 'Player')
+        .replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16);
+      if (base.length < 3) base = (base + 'Player').slice(0, 16);
+      let username = base;
+      let n = 1;
+      while (db.findByUsername(username)) {
+        username = `${base.slice(0, 12)}_${n++}`;
+      }
+      user = db.createUser({
+        discord_id: String(du.id),
+        username,
+        mail: du.email || null,
+      });
+    }
+
+    if (user.is_banned) {
+      return res.redirect('/?discord_error=banned');
+    }
+
+    // Hand the session token to the client; it finishes login through the
+    // existing key-login flow (the token is the same one /api/key_login/ uses).
+    return res.redirect(`/?discord_key=${encodeURIComponent(user.token)}`);
+  } catch (err) {
+    console.error('[/api/auth/discord/callback]', err);
+    return res.redirect('/?discord_error=server');
   }
 });
 
