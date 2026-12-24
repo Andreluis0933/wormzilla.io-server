@@ -34406,7 +34406,6 @@ fn mainFragment(
             x = B("#gift-general-error"),
             P = B("#gift-success-msg"),
             w = B("#openKeyLogin"),
-            R = B("#btnGoogleAlt"),
             I = new URLSearchParams(window.location.search).get("mobile_platform"),
             N = [],
             V =
@@ -34415,11 +34414,6 @@ fn mainFragment(
                 I === "ios" &&
                     (ae(s, "ios"),
                     (k.Eh = 2),
-                    $(R, "click", () => {
-                        ve["webkit"]["messageHandlers"]["iosListener"]["postMessage"]({
-                            ["action"]: "loginGoogle"
-                        });
-                    }),
                     (Kt = !0)),
                 null),
             Q =
@@ -34970,16 +34964,6 @@ fn mainFragment(
             } catch {
                 k.kg = 1;
             }
-            k.Eh !== 2 &&
-                (await new Promise((h, p) => {
-                    var _ = document.createElement("script");
-                    ((_.src = "https://accounts.google.com/gsi/client"),
-                        (_.async = !0),
-                        (_.onload = h),
-                        (_.onerror = p),
-                        document.head.appendChild(_));
-                }),
-                ($h = Hi("google")));
             let i = B(".announce-container"),
                 e = B(".announce-text");
             var t, r, s, n, a, c, l, u, d, f, b, m;
@@ -38351,21 +38335,6 @@ fn mainFragment(
                                     ["adBreakDone"]: () => {}
                                 });
                             } catch {}
-                            ($h["accounts"]["id"]["initialize"]({
-                                ["client_id"]:
-                                    "189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com",
-                                ["auto_select"]: !1,
-                                ["callback"]: de,
-                                ["use_fedcm_for_button"]: !/SamsungBrowser|MiuiBrowser|Brave/i.test(
-                                    navigator.userAgent
-                                )
-                            }),
-                                $h["accounts"]["id"]["renderButton"](B("#btnGoogle"), {
-                                    ["theme"]: "filled_black",
-                                    ["size"]: "large",
-                                    ["width"]: "400",
-                                    ["shape"]: "circle"
-                                }));
                         }),
                         new te())),
                         (_.prototype.m = function () {
