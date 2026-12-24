@@ -668,8 +668,10 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   w.writeFloat32(0); // food_nearby_x
   w.writeFloat32(0); // food_nearby_y
 
-  // Active abilities
-  const activeAbilities = Object.values(me.abilities).filter(a => a.charge > 0);
+  // Active abilities. Membership alone means "running" -- updateAbilityEffects
+  // deletes expired slots at the top of every tick -- so charge is written
+  // as-is; it now starts at 0 (nothing consumed yet) and must still be sent.
+  const activeAbilities = Object.values(me.abilities);
   w.writeVarInt(activeAbilities.length);
   for (const ab of activeAbilities) {
     w.writeInt8(ab.type);

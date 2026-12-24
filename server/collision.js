@@ -141,7 +141,9 @@ function checkAbilityCollision(player, world) {
       if (def && def.durationMs) {
         player.abilities[ability.type] = {
           type: ability.type,
-          charge: 100,
+          // Consumed share, not remaining -- 0 right after pickup (see
+          // updateAbilityEffects in worldState.js for why).
+          charge: 0,
           duration: def.durationMs,
           expires: Date.now() + def.durationMs,
         };

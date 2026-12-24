@@ -107,7 +107,7 @@ class Player {
     this.sessionHeadshots = 0;
     this.coins = 0;
 
-    // Abilities: slot -> { type, charge 0-100, duration, expires }
+    // Abilities: slot -> { type, charge 0-100 (share consumed), duration, expires }
     this.abilities = {};
     // Derived from the active abilities once per tick (see
     // updateAbilityEffects below) so movement and eating do not re-scan the
@@ -216,8 +216,14 @@ function updateAbilityEffects(player) {
     if (def.turnMult) effects.turnMult = Math.max(effects.turnMult, def.turnMult);
     if (def.growMult) effects.growMult = Math.max(effects.growMult, def.growMult);
     if (def.magnet) effects.magnet = true;
-    // Kept above 0 so the client never sees a "finished" potion listed.
-    ab.charge = Math.max(1, Math.round(((ab.expires - now) / ab.duration) * 100));
+    // The client's ability HUD prints Math.round((1 - charge/100) * duration)
+    // as the countdown (xa() in 0tEwHoKWpm.js), so charge must be the share
+    // ALREADY consumed: 0 at pickup, 100 as it runs out. Sending the share
+    // left instead made the timer count up from 0.
+    ab.charge = Math.min(
+      100,
+      Math.max(0, Math.round(((now - (ab.expires - ab.duration)) / ab.duration) * 100))
+    );
   }
 
   player.abilityEffects = effects;

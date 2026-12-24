@@ -37324,7 +37324,7 @@ fn mainFragment(
                                 g.alpha = 1 - x + x * _;
                             }
                         };
-                        let p = [40, 40, 40, 120, 50, 25, 40];
+                        let p = [40, 40, 40, 120, 40, 20, 40];
                         return (
                             (h.prototype.xa = function (_) {
                                 for (var g in this.qc)
