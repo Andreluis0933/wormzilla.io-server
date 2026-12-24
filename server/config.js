@@ -11,9 +11,8 @@ module.exports = {
   WORLD_SIZE: 1000,
   WORLD_HALF: 500,
   MAX_PLAYERS: 320,
-  BOT_COUNT: 15,       // server-controlled worms that eat, die and respawn (see bots.js)
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
-  
+
   // Food
   FOOD_COUNT_MAX: 5000,
   // NOTE: must match the client's actual portionDict food-id range, decoded
@@ -54,19 +53,17 @@ module.exports = {
   // (jb≈0.35) and a max ~200-segment worm (jb≈4.625) need very different
   // absolute speeds to both look like "one segment-length per tick", which a
   // fixed BASE_SPEED constant could never satisfy for both sizes at once.
-  // These are now multipliers on the worm's own current jb, not fixed units.
-  // Both are 1.5x the previous values (1.5 and 3) for another 50% faster walk;
-  // the client's IK/interpolation absorbs the extra per-tick head delta.
-  BASE_SPEED_FACTOR: 2.25, // 2.25x jb per tick (was 1.5x)
-  BOOST_SPEED_FACTOR: 4.5, // 4.5x jb per tick while boosting (was 3x)
+  // These are multipliers on the worm's own current jb, not fixed units:
+  BASE_SPEED_FACTOR: 1.0,   // 1.0x jb per tick = head advances exactly one segment-spacing
+  BOOST_SPEED_FACTOR: 2.0,  // 2x jb per tick while boosting
   BOOST_COST: 0.003,
-  
+
   // Worm
-  // Initial kb chosen so worm spawns with score 12 (kb * 50 = 12 → kb = 0.24).
-  // calcSegmentCount(0.24) returns 3 (minimum), giving a tiny starting worm.
-  INITIAL_LENGTH: 0.24,
-  MIN_LENGTH: 0.20,
-  BOOST_MIN_LENGTH: 0.24,
+  // Initial kb chosen so worm spawns with ~10 segments (visible but small).
+  // calcSegmentCount(2.1) ≈ 10 with ef=4000, Og=7000.
+  INITIAL_LENGTH: 2.1,
+  MIN_LENGTH: 0.25,
+  BOOST_MIN_LENGTH: 1.0,
   // ef and Og must match client defaults (from client source: lh=500, ef=4e3, Og=7e3)
   SCALE_THRESHOLD: 4000,
   GROWTH_FACTOR: 7000,

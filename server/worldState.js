@@ -69,10 +69,9 @@ function collisionRadius(kb) {
 // ─── Player / Worm ─────────────────────────────────────────────────────────
 
 class Player {
-  constructor({ userId, token, username, role, skin_id, eyes_id, mouth_id, hat_id, glasses_id, zoom, custom_color, ws, isBot, spawnPos }) {
+  constructor({ userId, token, username, role, skin_id, eyes_id, mouth_id, hat_id, glasses_id, zoom, custom_color, ws }) {
     this.userId = userId;       // DB UUID
     this.token = token;
-    this.isBot = !!isBot;       // server-controlled worm: no socket, no DB row
     this.id = genPlayerId();    // int16 game ID
     this.username = username;
     this.role = role || 0;
@@ -86,7 +85,7 @@ class Player {
     this.ws = ws;
 
     // Position
-    const pos = spawnPos || randomWorldPos();
+    const pos = randomWorldPos();
     this.headX = pos.x;
     this.headY = pos.y;
     this.angle = Math.random() * 2 * Math.PI;
@@ -226,14 +225,6 @@ class WorldState {
     this.newFood.push(...this.food.values());
     // Add all existing abilities to newAbilities
     this.newAbilities.push(...this.abilities.values());
-  }
-
-  // Bots join a world that already exists, so unlike addPlayer() they must
-  // only announce themselves: re-pushing every food/ability here would
-  // duplicate every spawn already known to connected clients.
-  addBot(player) {
-    this.players.set(player.id, player);
-    this.newPlayers.push(player);
   }
 
   removePlayer(id) {

@@ -68,7 +68,7 @@ function checkFoodCollision(player, world) {
     // Grow player
     const value = food.isBodyFood
       ? Math.max(0.002, food.sizeTier * 0.008)
-      : (Math.floor(Math.random() * 5) + 5000) / 50; // random 1-5 score (kb unit)
+      : cfg.FOOD_VALUE;
     player.kb += value;
   }
   return eaten.length;

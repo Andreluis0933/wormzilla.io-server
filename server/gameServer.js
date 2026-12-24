@@ -5,14 +5,12 @@ const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
 const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId } = require('./worldState');
 const { checkFoodCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
-const { BotManager } = require('./bots');
 const db = require('./database');
 
 // ─── Global instances ──────────────────────────────────────────────────────
 
 let wss = null;
 const world = new WorldState();
-const bots = new BotManager(world);
 
 // Wall-clock timestamp of the previous gameTick(), used to compute the real
 // elapsed milliseconds between broadcasts for buildUpdatePacket()'s delta-time
@@ -88,7 +86,6 @@ function startGameServer(server) {
 
   // ─── Game Loop ─────────────────────────────────────────────────────────
 
-  bots.start();
   setInterval(gameTick, cfg.TICK_RATE);
 
   console.log(`[GameServer] WebSocket listening on port `);
@@ -137,10 +134,7 @@ function handleMessage(ws, data) {
 function handleJoin(ws, reader) {
   clearTimeout(ws._joinTimeout);
 
-  // Bots occupy world slots but must not eat into the real-player limit.
-  let realPlayers = 0;
-  for (const p of world.players.values()) if (!p.isBot) realPlayers++;
-  if (realPlayers >= cfg.MAX_PLAYERS) {
+  if (world.players.size >= cfg.MAX_PLAYERS) {
     ws.close(4000, 'Server full');
     return;
   }
@@ -229,9 +223,6 @@ function handlePlayerDisconnect(player) {
 // ─── Game Tick ─────────────────────────────────────────────────────────────
 
 function gameTick() {
-  // Bots pick their angle/boost before movement consumes it this tick.
-  bots.update();
-
   world.tickNumber++;
   world.worldTime += cfg.TICK_RATE;
 
@@ -247,7 +238,7 @@ function gameTick() {
   // 1. Process inputs & update positions
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
-    updatePlayerMovement(player, dt);
+    updatePlayerMovement(player);
   }
 
   // 2. Check collisions
@@ -275,22 +266,15 @@ function gameTick() {
 
 // ─── Movement ──────────────────────────────────────────────────────────────
 
-function updatePlayerMovement(player, dt) {
-  // Smooth angle toward the pointer. turnRate is the per-input-step factor:
-  // the client sends a fresh pointer angle every 20ms (fr() in
-  // 0tEwHoKWpm.js). Applying that factor only once per 95ms tick made the
-  // worm take ~600ms to settle on the pointer, so it is converted to the
-  // equivalent per-tick alpha over the tick's real elapsed time. This only
-  // affects how fast the worm rotates, not how fast it walks (see below).
+function updatePlayerMovement(player) {
+  // Smooth angle toward the pointer.
   const target = player.inputAngle;
   let diff = target - player.angle;
   // Normalize to [-π, π]
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
   const turnRate = 0.30;
-  const INPUT_STEP_MS = 20;
-  const turnAlpha = 1 - Math.pow(1 - turnRate, dt / INPUT_STEP_MS);
-  player.angle += diff * turnAlpha;
+  player.angle += diff * turnRate;
 
   // Speed scales with the worm's own current segment spacing (jb), not a
   // fixed constant -- see the long comment on BASE_SPEED_FACTOR in config.js
@@ -298,7 +282,7 @@ function updatePlayerMovement(player, dt) {
   // (below), so head-distance-per-tick IS the gap between segments, and that
   // gap must track jb for a 10-segment worm and a 200-segment worm to both
   // move at "one segment-length per tick" instead of one fixed distance.
-  const jb = segmentSpacing(cfg.INITIAL_LENGTH); // fixed: all worms same speed
+  const jb = segmentSpacing(player.kb);
 
   // Boost
   if (player.inputBoosting && player.kb > cfg.BOOST_MIN_LENGTH) {
@@ -366,12 +350,10 @@ function processKills(kills) {
       } catch {}
     }
 
-    // Close WS (bots have none)
-    if (victim.ws) {
-      try {
-        victim.ws.close(1000, 'dead');
-      } catch {}
-    }
+    // Close WS
+    try {
+      victim.ws.close(1000, 'dead');
+    } catch {}
   }
 }
 
