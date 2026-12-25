@@ -3808,7 +3808,7 @@ body.vip .pizza-respawn-picker .vip-a { display: none; }
   position:fixed;
   inset:0;
   display:none;
-  background:#000;
+  background:#07121d;
   z-index:22000;
 }
 .app.in-game #gameWrap{
@@ -3829,7 +3829,7 @@ body.vip .pizza-respawn-picker .vip-a { display: none; }
   width:100%;
   height:100%;
   display:block;
-  background:#000;
+  background:#07121d url("/bgs/bg_arena.svg") repeat;
   z-index:22000;
 }
 

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="168" viewBox="0 0 192 168">
+  <defs>
+    <radialGradient id="floor" cx="50%" cy="48%" r="75%">
+      <stop offset="0" stop-color="#10263a"/>
+      <stop offset="1" stop-color="#050d16"/>
+    </radialGradient>
+    <pattern id="hex" width="96" height="84" patternUnits="userSpaceOnUse">
+      <path d="M24 0 48 14v28L24 56 0 42V14Zm48 28 24 14v28l-24 14-24-14V42Z"
+        fill="none" stroke="#244762" stroke-width="1.5" opacity=".66"/>
+      <path d="M24 14 36 21v14L24 42 12 35V21Zm48 28 12 7v14l-12 7-12-7V49Z"
+        fill="#17344d" opacity=".2"/>
+    </pattern>
+  </defs>
+  <rect width="192" height="168" fill="url(#floor)"/>
+  <rect width="192" height="168" fill="url(#hex)"/>
+</svg>

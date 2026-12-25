@@ -33961,7 +33961,7 @@ fn mainFragment(
         },
         Ve = (c1(), {}),
         zi = {
-            ["Default"]: "/bgs/bg_default.webp",
+            ["Default"]: "/bgs/bg_arena.svg",
             ["Background1"]: "/bgs/bg_1.webp",
             ["Background2"]: "/bgs/bg_2.webp",
             ["Background3"]: "/bgs/bg_3.webp",
@@ -34022,6 +34022,8 @@ fn mainFragment(
         Et[D["1c"]] || ((D["1c"] = Object.keys(Et)[0]), _e()),
         Rt[D["1ai"]] || ((D["1ai"] = Object.keys(Rt)[0]), _e()),
         zi[D["1b"]] || ((D["1b"] = Object.keys(zi)[0]), _e()));
+    D["1b"] = "Default";
+    _e();
     var n1,
         PS,
         Wh,
@@ -36646,6 +36648,7 @@ fn mainFragment(
                                 ((h = {
                                     ["canvas"]: p.ic,
                                     ["backgroundColor"]: 0,
+                                    ["backgroundAlpha"]: 0,
                                     ["antialias"]: !0,
                                     ["preference"]: D["1a"] ? "webgpu" : "webgl"
                                 }),
@@ -37005,8 +37008,14 @@ fn mainFragment(
                         (_.clear(),
                             _.circle(0, 0, h.lh),
                             _.stroke({
-                                width: 0.2,
-                                color: k.s ? D["1g"] : 16777215,
+                                width: 1.2,
+                                color: k.s ? D["1g"] : 16744576,
+                                alpha: 0.2
+                            }),
+                            _.circle(0, 0, h.lh),
+                            _.stroke({
+                                width: 0.45,
+                                color: k.s ? D["1g"] : 16744576,
                                 alpha: 1
                             }),
                             (this.r.Ob = p),
@@ -40624,13 +40633,10 @@ fn mainFragment(
                         (h.$e = function (p, _) {
                             return h.ei < p && p < h.fi && h.ji < _ && _ < h.mi;
                         }),
-                        // Local client-side prediction. The server is still
-                        // authoritative (collisions, food, death), but the
-                        // local worm is advanced from the mouse angle on every
-                        // animation frame, so turning is visible immediately
-                        // instead of after a server round trip. Small divergences
-                        // from the authoritative head are corrected gradually;
-                        // a large one (respawn/teleport) snaps.
+                        // Local prediction uses the server's eased turn rate
+                        // while advancing each animation frame. Collisions,
+                        // food and death remain server-authoritative; small
+                        // position drift is corrected gradually.
                         (h.Lp = function (p, _) {
                             var g = h.T,
                                 x = F.w && F.w.g && F.w.g.v;
@@ -40641,11 +40647,15 @@ fn mainFragment(
                                     (g.predX = g.Ra[0]),
                                     (g.predY = g.Ra[1]),
                                     (g.predA = P));
-                            g.predA = P;
+                            var turnMultiplier = 1,
+                                targetTurn = Math.atan2(
+                                    Math.sin(P - g.predA),
+                                    Math.cos(P - g.predA)
+                                );
                             // Server speed is fixed for every worm: one segment
                             // spacing (segmentSpacing(INITIAL_LENGTH) = 0.1925)
                             // per tick, times 2.5 (or 5 while boosting).
-                            var w = !!x.tb && 12 < g.Kb,
+                            var w = !!x.tb && 10 < g.Kb,
                                 R = (0.1925 * (w ? 5 : 2.5)) / 95,
                                 I = 1;
                             if (g.fa)
@@ -40653,9 +40663,15 @@ fn mainFragment(
                                     var a = g.fa[q];
                                     if (a && a.sa && a.X === 0) {
                                         I = 1.5;
-                                        break;
                                     }
+                                    if (a && a.sa && a.X === 1) turnMultiplier = 2;
                                 }
+                            // Keep this turn fraction in sync with server/config.js.
+                            var turnFraction = 1 - Math.pow(
+                                1 - Math.min(1, 0.35 * turnMultiplier),
+                                _ / 95
+                            );
+                            g.predA += targetTurn * turnFraction;
                             var N = R * I * _;
                             ((g.predX += Math.cos(g.predA) * N),
                                 (g.predY += Math.sin(g.predA) * N));

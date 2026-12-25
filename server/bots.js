@@ -1,6 +1,6 @@
 'use strict';
 
-// Server-side bots for testing. A bot is a normal Player with no socket: it
+// Server-side arena bots. A bot is a normal Player with no socket: it
 // runs through the exact same movement, eating and collision code as a real
 // worm, so it looks and behaves like one. The only bot-specific code is the
 // spawn size and the steering below.
@@ -60,6 +60,9 @@ function createBot(world) {
   bot.botWander = Math.random() * Math.PI * 2;
   bot.boostUntil = 0;
   bot.nextBoostAt = Date.now() + randomBetween(cfg.BOT_BOOST_COOLDOWN_MIN_MS, cfg.BOT_BOOST_COOLDOWN_MAX_MS);
+  bot.attackTargetId = null;
+  bot.attackUntil = 0;
+  bot.nextAttackAt = Date.now() + randomBetween(4000, 10000);
   return bot;
 }
 
@@ -163,6 +166,47 @@ function updateBotInputs(world) {
       fy += dy / d;
     }
 
+    if (now >= bot.nextAttackAt) {
+      const candidates = [];
+      for (const other of world.players.values()) {
+        if (other === bot || other.dead || other.spectating) continue;
+        const distance = Math.hypot(other.headX - bot.headX, other.headY - bot.headY);
+        if (distance > 70 && distance < cfg.BOT_ATTACK_RANGE) candidates.push(other);
+      }
+      const target = candidates.length
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : null;
+      bot.attackTargetId = target ? target.id : null;
+      bot.attackUntil = target ? now + randomBetween(700, 1600) : 0;
+      bot.nextAttackAt = now + randomBetween(5000, 12000);
+    }
+
+    const attackTarget = bot.attackTargetId && now < bot.attackUntil
+      ? world.players.get(bot.attackTargetId)
+      : null;
+    if (attackTarget && !attackTarget.dead) {
+      const intercept = 24 + Math.min(42, Math.hypot(
+        attackTarget.headX - bot.headX,
+        attackTarget.headY - bot.headY
+      ) * 0.25);
+      const tx = attackTarget.headX + Math.cos(attackTarget.angle) * intercept;
+      const ty = attackTarget.headY + Math.sin(attackTarget.angle) * intercept;
+      const dx = tx - bot.headX;
+      const dy = ty - bot.headY;
+      const d = Math.hypot(dx, dy) || 1;
+      fx += (dx / d) * 1.8;
+      fy += (dy / d) * 1.8;
+      if (d < cfg.BOT_ATTACK_RANGE * 0.8 && now >= bot.nextBoostAt && bot.kb > cfg.BOOST_MIN_LENGTH) {
+        bot.boostUntil = now + randomBetween(350, 700);
+        bot.nextBoostAt = bot.boostUntil + randomBetween(
+          cfg.BOT_BOOST_COOLDOWN_MIN_MS,
+          cfg.BOT_BOOST_COOLDOWN_MAX_MS
+        );
+      }
+    } else {
+      bot.attackTargetId = null;
+    }
+
     // Nothing to steer toward: drift in the current wander direction.
     if (fx * fx + fy * fy < 1e-6) {
       bot.botWander += (Math.random() - 0.5) * 0.5;
@@ -179,7 +223,7 @@ function updateBotInputs(world) {
       bot.nextBoostAt = bot.boostUntil +
         randomBetween(cfg.BOT_BOOST_COOLDOWN_MIN_MS, cfg.BOT_BOOST_COOLDOWN_MAX_MS);
     }
-    bot.inputBoosting = now < bot.boostUntil;
+    bot.inputBoosting = now < bot.boostUntil && bot.kb > cfg.BOOST_MIN_LENGTH;
 
     // Aim at the steering force, but cap how far the heading can swing in one
     // tick: the avoidance forces flip direction as the bot passes near a
