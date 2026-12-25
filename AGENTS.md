@@ -40,3 +40,21 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
 - `cd server && PORT=12001 node server.js`; harness Playwright em `/tmp/harness`
   (token de teste em `wtr_config`, `{"1r":238,"1ak":<token>}`).
 - FPS no sandbox é ~10 (SwiftShader), não é indicativo de produção.
+- **`index.html` é lido uma vez no boot** (`INDEX_TEMPLATE` em `server/server.js`):
+  depois de editar o HTML é preciso reiniciar o `node server.js`; `style.css` e
+  imagens são servidos do disco por request (aí basta o `?v=N`).
+- Sem `node_modules` na raiz: o `ws` do servidor fica em `server/node_modules`.
+
+## Login e HUD
+
+- A sessão vai no pacote de join (opcode 90) como o token (`D["1ak"]`), não como
+  nome. Sem token válido o socket fecha com **4001** — não existe modo visitante.
+- `tokenExpired()` (`server/database.js`) é checado no login **e** no join, senão
+  o cliente entra e o servidor recusa (tela de "não inicia").
+- O cliente desenha o HUD em pixels do canvas, então ele cresce junto com o
+  `devicePixelRatio`. Em paisagem compacta (`view-compact`, altura ≤ 560) o
+  `index.html` força `devicePixelRatio = 1` para o HUD não engolir a tela; o
+  preço é o jogo renderizado em 1x (fica macio em telas 2x/3x).
+- `--stage-scale` é calculado no bundle (`s1()`, `/1786` e `/1070`) e também no
+  script inline do `index.html`; os dois foram ajustados para `1240x640` no
+  layout compacto — mexer em um só faz o outro sobrescrever.

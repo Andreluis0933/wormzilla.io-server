@@ -272,7 +272,7 @@ app.post('/api/key_login/', rateLimit, upload.none(), (req, res) => {
     if (!key) return encodedResponse(res, { code: 202 });
 
     const user = db.findByToken(key);
-    if (!user || user.is_banned) {
+    if (!user || user.is_banned || db.tokenExpired(user)) {
       return encodedResponse(res, { code: 202 });
     }
     const data = db.formatUserResponse(user, getActiveServers());
@@ -536,7 +536,7 @@ app.post('/api/start_game/', upload.none(), (req, res) => {
     if (!token) return res.json({ code: 401 });
 
     const user = db.findByToken(token);
-    if (!user || user.is_banned) {
+    if (!user || user.is_banned || db.tokenExpired(user)) {
       return res.json({ code: 401 });
     }
 

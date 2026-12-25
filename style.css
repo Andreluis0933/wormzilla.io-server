@@ -4776,12 +4776,6 @@ body.ios .full-screen-btn, body.ios .footer-site-link, body.ios #btnGoogle {
 .brand-mark.has-logo .brand-logo {
   display: block;
 }
-/* The logo art ships as a rectangular illustration, so round the frame to
-   read as a badge instead of a pasted screenshot. */
-.brand-logo,
-.ha-logo {
-  border-radius: 12px;
-}
 .brand-mark.has-logo .brand-name {
   display: none;
 }
@@ -5067,3 +5061,95 @@ header {
   text-shadow: 0 2px 0 var(--wd-grape), 0 5px 0 #4a1a8f, 0 12px 30px rgba(164, 92, 255, 0.6);
 }
 .ha-brand.no-logo .ha-brand-text { display: inline; }
+
+/* ===== LANDSCAPE PHONES (view-compact, set by the boot script) =====
+   A 915x412 screen cannot carry the 3-column 1786x1070 design: scaled to fit,
+   the copy shrinks to ~38%. Compact mode drops the SEO column and uses a
+   smaller design box, so the stage scale stays around 0.65. */
+html.view-compact .stage {
+  width: 1240px;
+  height: 640px;
+}
+html.view-compact .shell {
+  height: 500px;
+  grid-template-columns: 604px minmax(0, 1fr);
+  border-radius: 22px;
+  padding: 14px;
+  gap: 14px;
+}
+html.view-compact .shell > .panel:first-child {
+  display: none;
+}
+html.view-compact header {
+  gap: 12px;
+}
+html.view-compact .header-logo img {
+  height: 54px;
+}
+html.view-compact .header-btn {
+  height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+html.view-compact .panel {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+html.view-compact .center-top {
+  gap: 12px;
+}
+html.view-compact .home-center-skins {
+  height: 118px;
+}
+html.view-compact #skin-prev-canvas {
+  width: 248px;
+  height: 74px;
+}
+
+/* Boot loader while signed out (body.auth-locked): spinner + loading text only.
+   The same element is reused for the arena hand-off once signed in, and that is
+   the only loader allowed to carry the artwork. */
+body.auth-locked #wz-center-loader .wzil-card {
+  width: auto;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  gap: 18px;
+}
+body.auth-locked #wz-center-loader .wzil-card .brand-mark,
+body.auth-locked #wz-center-loader .wzil-pct,
+body.auth-locked #wz-center-loader .wzil-bar {
+  display: none;
+}
+body.auth-locked #wz-center-loader .wzil-art {
+  padding: 0;
+  min-height: 86px;
+  align-content: center;
+}
+body.auth-locked #wz-center-loader .wzil-svg {
+  width: 86px;
+  height: 86px;
+}
+body.auth-locked #wz-center-loader .wzil-track,
+body.auth-locked #wz-center-loader .wzil-worm {
+  stroke-width: 12;
+}
+body.auth-locked #wz-center-loader .wzil-track {
+  stroke: rgba(255, 255, 255, 0.24);
+}
+body.auth-locked #wz-center-loader .wzil-tip {
+  margin-top: 18px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(9, 3, 16, 0.55);
+  font-size: 19px;
+  line-height: 1.2;
+  color: #ffe6c7;
+  opacity: 0.95;
+}
+body.auth-locked #wz-center-loader .wzil-wrap {
+  padding: 34px 54px;
+  background: radial-gradient(closest-side, rgba(9, 3, 16, 0.45), rgba(9, 3, 16, 0));
+  border-radius: 50%;
+}

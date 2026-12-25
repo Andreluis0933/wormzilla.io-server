@@ -261,6 +261,17 @@ function run(sql, params = []) {
   saveDb();
 }
 
+// Tokens carry texp/token_expires; the client refuses to start a match once
+// they lapse, so the server must agree or the login looks fine and the game
+// silently refuses to start.
+function tokenExpired(user) {
+  if (!user) return true;
+  const raw = user.texp || user.token_expires;
+  if (!raw) return false;
+  const ts = Date.parse(raw);
+  return Number.isFinite(ts) ? ts < Date.now() : false;
+}
+
 // ─── User finders ──────────────────────────────────────────────────────────
 
 function findByToken(token) {
@@ -512,6 +523,7 @@ module.exports = {
   queryAll,
   queryOne,
   findByToken,
+  tokenExpired,
   findByGoogleId,
   findByDiscordId,
   findByUsername,

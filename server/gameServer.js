@@ -150,8 +150,8 @@ function handleJoin(ws, reader) {
   const role       = reader.readUint8();
 
   // The client sends its session token (D["1ak"]) as the string field in the
-  // join packet -- NOT a display name.  Look it up in the DB to get the real
-  // username.  Fall back to 'Guest' only if the token is unknown or absent.
+  // join packet -- NOT a display name. It is the only credential: it has to
+  // resolve to a live account, otherwise the join is refused below.
   let tokenStr = '';
   while (reader.bytesLeft >= 2) {
     tokenStr += String.fromCharCode(reader.readUint16());
@@ -159,18 +159,26 @@ function handleJoin(ws, reader) {
   }
   tokenStr = tokenStr.trim();
 
-  let username = 'Guest';
+  let username = '';
   let userId = null;
   let resolvedRole = role;
   if (tokenStr) {
     try {
       const user = db.findByToken(tokenStr);
-      if (user && !user.is_banned) {
+      if (user && !user.is_banned && !db.tokenExpired(user)) {
         username = user.username || 'Guest';
         userId   = user.user_id;
         resolvedRole = user.role ?? role;
       }
     } catch {}
+  }
+
+  // Google sign-in is the only way in. Without a token that resolves to a real
+  // account there is nothing to play as, so the socket is closed instead of
+  // silently spawning a guest worm.
+  if (!userId) {
+    ws.close(4001, 'Sign in with Google to play');
+    return;
   }
 
   const player = new Player({

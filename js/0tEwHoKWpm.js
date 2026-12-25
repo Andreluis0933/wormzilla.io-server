@@ -33751,7 +33751,7 @@ fn mainFragment(
     function s1() {
         var e = pt["documentElement"]["clientWidth"],
             i = pt["documentElement"]["clientHeight"],
-            e = Math.max(0.1, Math.min(e / 1786, i / 1070));
+            e = i <= 560 && e > i ? Math.max(0.1, Math.min(e / 1240, i / 640)) : Math.max(0.1, Math.min(e / 1786, i / 1070));
         (pt["documentElement"].style.setProperty("--stage-scale", e), F.w && F.w.ea());
     }
     function Ri(i) {
