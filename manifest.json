@@ -3,14 +3,14 @@
   "name": "Wormdoce.io",
   "icons": [
     {
-      "src": "/img/wormdoce-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/img/IMG-20261224-WA0232.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg"
     },
     {
-      "src": "/img/wormdoce-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/img/IMG-20261224-WA0232.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg"
     }
   ],
   "start_url": ".",
