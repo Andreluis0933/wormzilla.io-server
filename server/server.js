@@ -179,6 +179,7 @@ app.get('/js/registry.wormzilla', (req, res) => {
 // ─── GET /api/login/:token ─────────────────────────────────────────────────
 
 app.get('/api/login/:token', rateLimit, (req, res) => {
+  res.set('Cache-Control', 'no-store');
   try {
     const user = db.findByToken(req.params.token);
     if (!user) {
