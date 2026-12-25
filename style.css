@@ -4788,11 +4788,11 @@ body.ios .full-screen-btn, body.ios .footer-site-link, body.ios #btnGoogle {
   text-shadow: 0 2px 0 var(--wd-grape), 0 5px 0 #4a1a8f, 0 12px 30px rgba(164, 92, 255, 0.6);
 }
 .brand-mark--xl .brand-name { font-size: 56px; }
-.brand-mark--xl .brand-logo { max-height: 130px; }
+.brand-mark--xl .brand-logo { max-height: 150px; }
 .brand-mark--md .brand-name { font-size: 34px; }
-.brand-mark--md .brand-logo { max-height: 96px; }
+.brand-mark--md .brand-logo { max-height: 108px; }
 .brand-mark--sm .brand-name { font-size: 24px; }
-.brand-mark--sm .brand-logo { max-height: 56px; }
+.brand-mark--sm .brand-logo { max-height: 68px; }
 
 /* ---- background ---- */
 .app {

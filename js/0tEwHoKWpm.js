@@ -38564,6 +38564,29 @@ fn mainFragment(
                                 (Ae = this.ma ? this.M["user_id"] : Y),
                                 (this.ma = !0),
                                 (this.M = de),
+                                await (async () => {
+                                    try {
+                                        var VipId = encodeURIComponent(de["user_id"]),
+                                            VipResponse = await ve["fetch"](
+                                                "/api/vip-status/" + VipId,
+                                                { ["cache"]: "no-store", ["headers"]: { ["Accept"]: "application/json" } }
+                                            );
+                                        if (VipResponse["ok"]) {
+                                            var VipResult = await VipResponse["json"]();
+                                            if (VipResult["code"] === 200) {
+                                                var VipData = VipResult["data"] || {};
+                                                if (VipData["vip"] && VipData["expires"]) {
+                                                    this.M["premium"] = VipData["expires"];
+                                                    this.M["role"] = Math.max(Number(this.M["role"]) || 0, 1);
+                                                } else if (!VipData["vip"]) {
+                                                    this.M["premium"] = null;
+                                                    if (Number(this.M["role"]) < 1)
+                                                        this.M["role"] = 0;
+                                                }
+                                            }
+                                        }
+                                    } catch {}
+                                })(),
                                 this.Ah());
                             try {
                                 var Ne,
