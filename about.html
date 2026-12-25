@@ -4,40 +4,60 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>About Wormzilla</title>
-  <meta name="description" content="About Wormzilla: a free browser-based multiplayer worm game. Who runs it, how sign-in works, and how to contact us." />
+  <title>About Wormdoce.io</title>
+  <meta name="description" content="About Wormdoce.io: a free browser-based multiplayer worm game. Who runs it, how sign-in works, and how to contact us." />
   <link rel="canonical" href="__BASE_URL__/about.html" />
-  <link rel="icon" href="/img/favicon.png" />
+  <link rel="icon" href="/assets/logo.png" type="image/png" />
+  <link rel="alternate icon" href="/img/favicon.png" />
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
     body {
-      margin: 0; background: #0b0e13; color: #e6e8eb;
+      margin: 0; color: #f2e9ff;
+      background:
+        radial-gradient(900px 520px at 50% -12%, rgba(164, 92, 255, 0.28), transparent 62%),
+        linear-gradient(180deg, #1a0929 0%, #14061f 100%);
+      background-attachment: fixed;
       font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
       line-height: 1.65;
     }
-    a { color: #8ab4f8; }
+    a { color: #ffb066; }
     .wrap { max-width: 820px; margin: 0 auto; padding: 28px 20px 64px; }
     header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 28px; }
-    header img { height: 42px; width: auto; }
+    .brand-mark { display: flex; align-items: center; }
+    .brand-mark img { height: 42px; width: auto; display: none; }
+    .brand-mark.has-logo img { display: block; }
+    .brand-mark.has-logo .brand-name { display: none; }
+    .brand-name {
+      font-weight: 900; font-size: 22px; letter-spacing: -0.01em; color: #fff;
+      text-shadow: 0 2px 0 #7b2ff7, 0 6px 18px rgba(164, 92, 255, 0.55);
+    }
     nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
-    nav a { text-decoration: none; color: #cfd3d8; }
+    nav a { text-decoration: none; color: #d9c6ff; }
     nav a:hover { color: #fff; }
     h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
-    h2 { font-size: 20px; margin: 34px 0 8px; }
-    p, li { color: #c9ced6; }
-    .lead { color: #aeb4bd; margin-top: 0; }
-    .card { background: #121722; border: 1px solid #222a38; border-radius: 12px; padding: 16px 18px; margin: 18px 0; }
+    h2 { font-size: 20px; margin: 34px 0 8px; color: #ffc46b; }
+    p, li { color: #d8cbef; }
+    .lead { color: #b9a8d6; margin-top: 0; }
+    .card {
+      background: rgba(42, 15, 69, 0.85); border: 1px solid #4a2380;
+      border-radius: 18px; padding: 16px 18px; margin: 18px 0;
+      box-shadow: 0 0 24px rgba(164, 92, 255, 0.22), inset 0 0 20px rgba(255, 122, 26, 0.05);
+    }
     .card strong { color: #fff; }
-    footer { margin-top: 44px; border-top: 1px solid #222a38; padding-top: 18px; font-size: 13px; color: #8b929c; }
-    footer a { color: #8ab4f8; }
+    footer { margin-top: 44px; border-top: 1px solid #3d1663; padding-top: 18px; font-size: 13px; color: #a693c4; }
+    footer a { color: #ffb066; }
   </style>
 </head>
 
 <body>
   <div class="wrap">
     <header>
-      <img src="/img/logo.webp" alt="Wormzilla" />
+      <div class="brand-mark">
+        <img src="/assets/logo.png" alt="Wormdoce.io"
+          onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()" />
+        <span class="brand-name">Wormdoce.io</span>
+      </div>
       <nav>
         <a href="/">Play</a>
         <a href="/about.html">About</a>
@@ -47,8 +67,8 @@
     </header>
 
     <main>
-      <h1>About Wormzilla</h1>
-      <p class="lead">Wormzilla is a free, browser-based multiplayer worm game. You eat food, grow longer,
+      <h1>About Wormdoce.io</h1>
+      <p class="lead">Wormdoce.io is a free, browser-based multiplayer worm game. You eat food, grow longer,
         unlock skins, and compete for the leaderboard in a shared online arena.</p>
 
       <div class="card">
@@ -66,8 +86,8 @@
         <li>Eat food to grow, avoid walls and other worms, and climb the leaderboard.</li>
       </ul>
 
-      <h2>Who runs Wormzilla</h2>
-      <p>Wormzilla is operated by the Wormzilla team (<strong>wormzilla.io</strong>). For support, abuse
+      <h2>Who runs Wormdoce.io</h2>
+      <p>Wormdoce.io is operated by the Wormdoce.io team (<strong>wormzilla.io</strong>). For support, abuse
         reports, privacy requests, or business questions, email
         <a href="mailto:support@wormzilla.io">support@wormzilla.io</a>.</p>
 
@@ -76,7 +96,7 @@
         processed by our payment provider (Paddle) and we never receive or store your full card details.</p>
 
       <h2>Report impersonation or phishing</h2>
-      <p>If you find a website or account pretending to be Wormzilla and asking for passwords or Discord
+      <p>If you find a website or account pretending to be Wormdoce.io and asking for passwords or Discord
         credentials, please report it to <a href="mailto:support@wormzilla.io">support@wormzilla.io</a>. We
         only publish the game at our official domain and our official social channels.</p>
 
@@ -85,7 +105,7 @@
     </main>
 
     <footer>
-      © 2026 Wormzilla.io — <a href="/">Play</a> · <a href="/privacy.html">Privacy</a> ·
+      © 2026 Wormdoce.io — <a href="/">Play</a> · <a href="/privacy.html">Privacy</a> ·
       <a href="/terms.html">Terms</a> · <a href="mailto:support@wormzilla.io">support@wormzilla.io</a>
     </footer>
   </div>

@@ -1,6 +1,6 @@
 {
-  "short_name": "wormzilla.io",
-  "name": "wormzilla.io",
+  "short_name": "Wormdoce.io",
+  "name": "Wormdoce.io",
   "icons": [
     {
       "src": "/img/favicon-192x192.png",
@@ -15,8 +15,8 @@
   ],
   "start_url": ".",
   "display": "fullscreen",
-  "theme_color": "#000000",
-  "background_color": "#000000",
+  "theme_color": "#1a0929",
+  "background_color": "#14061f",
   "orientation": "landscape-primary",
   "categories": [
     "games"

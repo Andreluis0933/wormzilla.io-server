@@ -9,22 +9,22 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
  
-  <title>Wormzilla.io – Multiplayer Snake Game Online</title>
+  <title>Wormdoce.io – Multiplayer Snake Game Online</title>
   <meta name="description"
-    content="Play Wormzilla.io – multiplayer snake game in your browser. Eat bugs, sweets and energy orbs, unlock skins, and dominate the leaderboard." />
+    content="Play Wormdoce.io – multiplayer snake game in your browser. Eat bugs, sweets and energy orbs, unlock skins, and dominate the leaderboard." />
   <meta name="keywords"
-    content="wormzilla, wormzilla.io, wormate, wormateio, io game, snake game, worm game, mmo, multiplayer, online game" />
+    content="wormdoce, wormdoce.io, wormate, wormateio, io game, snake game, worm game, mmo, multiplayer, online game" />
   <link rel="canonical" href="__BASE_URL__/" />
-  <link rel="preload" as="image" href="/img/logo.webp" type="image/webp" />
+  <link rel="preload" as="image" href="/assets/logo.png" type="image/png" />
  
   <!-- Google image preview permission -->
   <meta name="robots" content="max-image-preview:large" />
  
   <!-- Open Graph -->
-  <meta property="og:title" content="Wormzilla.io – Multiplayer Snake Game" />
-  <meta property="og:description" content="Grow, unlock skins, and fight for the leaderboard in Wormzilla.io!" />
+  <meta property="og:title" content="Wormdoce.io – Multiplayer Snake Game" />
+  <meta property="og:description" content="Grow, unlock skins, and fight for the leaderboard in Wormdoce.io!" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Wormzilla.io" />
+  <meta property="og:site_name" content="Wormdoce.io" />
   <meta property="og:url" content="__BASE_URL__/" />
  
   <meta property="og:image" content="https://wormzilla.io/img/og-share-img-3.png" />
@@ -35,8 +35,8 @@
  
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Wormzilla.io – Multiplayer Snake Game Online" />
-  <meta name="twitter:description" content="Eat, grow and dominate the arena in Wormzilla.io." />
+  <meta name="twitter:title" content="Wormdoce.io – Multiplayer Snake Game Online" />
+  <meta name="twitter:description" content="Eat, grow and dominate the arena in Wormdoce.io." />
   <meta name="twitter:image" content="https://wormzilla.io/img/og-share-img-3.png" />
   <script>
     (() => {
@@ -53,22 +53,23 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
     rel="stylesheet" />
-  <link rel="icon" href="/img/favicon.png" />
-  <link rel="stylesheet" href="/style.css?v=67" />
+  <link rel="icon" href="/assets/logo.png" type="image/png" />
+  <link rel="alternate icon" href="/img/favicon.png" />
+  <link rel="stylesheet" href="/style.css?v=68" />
   <link rel="manifest" href="manifest.json" />
   <!-- Schema -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "VideoGame",
-    "name": "Wormzilla.io",
+    "name": "Wormdoce.io",
     "url": "__BASE_URL__/",
     "image": "https://wormzilla.io/img/og-share-img-3.png",
     "description": "Browser-based multiplayer snake game. Eat bugs and energy, unlock skins, climb the leaderboard.",
     "genre": ["Multiplayer", "MMO", "Snake Game", "Arcade"],
     "operatingSystem": "Any modern web browser",
     "applicationCategory": "Game",
-    "publisher": { "@type": "Organization", "name": "Wormzilla.io" }
+    "publisher": { "@type": "Organization", "name": "Wormdoce.io" }
   }
   </script>
   <!-- Google tag (gtag.js) -->
@@ -129,7 +130,11 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
   <div id="wz-center-loader" class="wzil active" aria-live="polite">
     <div class="wzil-wrap">
       <div class="wzil-card">
-        <img src="/img/logo.webp" class="wzil-logo" alt="" aria-hidden="true" />
+        <div class="brand-mark brand-mark--xl">
+          <img src="/assets/logo.png" alt="Wormdoce.io" class="brand-logo"
+            onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()" />
+          <span class="brand-name">Wormdoce.io</span>
+        </div>
         <div class="wzil-art">
           <svg viewBox="0 0 120 120" class="wzil-svg">
             <defs>
@@ -169,7 +174,11 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
         <div id="gamePortal" aria-live="polite">
           <div class="portal-wrap">
             <div class="portal-card">
-              <img src="/img/logo.webp" class="portal-logo" alt="" aria-hidden="true" />
+              <div class="brand-mark brand-mark--md">
+                <img src="/assets/logo.png" alt="Wormdoce.io" class="brand-logo"
+                  onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()" />
+                <span class="brand-name">Wormdoce.io</span>
+              </div>
               <svg class="portal-ring" viewBox="0 0 120 120">
                 <defs>
                   <linearGradient id="portalGrad" x1="0" y1="0" x2="1" y2="1">
@@ -192,7 +201,12 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
       <div class="stage" id="stage">
         <header>
-          <a href="/" class="header-logo"><img src="/img/bbaa1.webp" alt="" />
+          <a href="/" class="header-logo">
+            <div class="brand-mark brand-mark--sm">
+              <img src="/assets/logo.png" alt="Wormdoce.io" class="brand-logo"
+                onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()" />
+              <span class="brand-name">Wormdoce.io</span>
+            </div>
           </a>
  
           <div class="header-buttons">
@@ -207,19 +221,25 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
         </header>
         <div class="shell">
           <div class="panel">
-            <div class="logo-item"><img src="/img/logo.webp" alt="" /></div>
+            <div class="logo-item">
+              <div class="brand-mark brand-mark--xl">
+                <img src="/assets/logo.png" alt="Wormdoce.io" class="brand-logo"
+                  onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()" />
+                <span class="brand-name">Wormdoce.io</span>
+              </div>
+            </div>
             <div class="rklm-box" id="manualInfoBox">
-              <h2>Wormzilla.io – Enter the Arena, Survive, and Dominate</h2>
-              <p>Wormzilla.io is a fast-paced online arena game built around reflexes, positioning, and smart
+              <h2>Wormdoce.io – Enter the Arena, Survive, and Dominate</h2>
+              <p>Wormdoce.io is a fast-paced online arena game built around reflexes, positioning, and smart
                 decision-making. The goal is simple at first glance: grow bigger, stay alive, and climb to the top of
                 the leaderboard. In reality, survival depends on timing, awareness, and knowing when to take risks — or
                 when to avoid them.</p>
               <p>The game runs directly in your browser with no downloads required. Whether you are playing on desktop
-                or mobile, Wormzilla.io is designed to deliver a smooth, responsive, and fair gameplay experience across
+                or mobile, Wormdoce.io is designed to deliver a smooth, responsive, and fair gameplay experience across
                 all modern devices.</p>
  
-              <h3>How to Play Wormzilla.io</h3>
-              <p>In Wormzilla.io, you start small and grow by collecting food scattered across the map. As your size
+              <h3>How to Play Wormdoce.io</h3>
+              <p>In Wormdoce.io, you start small and grow by collecting food scattered across the map. As your size
                 increases, so does your influence — but also your vulnerability. Larger players attract more attention,
                 and one mistake can end an otherwise perfect run.</p>
               <ul>
@@ -230,7 +250,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
               <p>Success is not about aggression alone. It is about reading the map and predicting player behavior.</p>
  
               <h3>Movement, Speed, and Control</h3>
-              <p>Movement is the heart of Wormzilla.io. Speed boosts allow quick escapes or decisive attacks, but
+              <p>Movement is the heart of Wormdoce.io. Speed boosts allow quick escapes or decisive attacks, but
                 uncontrolled movement often leads to collisions. Skilled players use speed strategically — to cut off
                 escape routes, trap opponents, or reposition safely.</p>
               <p><strong>To improve your performance:</strong></p>
@@ -250,11 +270,11 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
               </ul>
  
               <h3>Skins and Personal Style</h3>
-              <p>Wormzilla.io offers a variety of visual customization options that allow players to express their
+              <p>Wormdoce.io offers a variety of visual customization options that allow players to express their
                 identity in the arena. Skins are purely cosmetic and do not affect gameplay balance.</p>
  
               <h3>Compete, Improve, and Share Your Results</h3>
-              <p>Every match in Wormzilla.io is a chance to improve. The global leaderboard reflects consistency,
+              <p>Every match in Wormdoce.io is a chance to improve. The global leaderboard reflects consistency,
                 decision-making, and long-term skill — not luck.</p>
  
               <div class="pro-tip-box">
@@ -262,7 +282,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
                 gather there.
               </div>
  
-              <h3>Why Choose Wormzilla.io?</h3>
+              <h3>Why Choose Wormdoce.io?</h3>
               <ul>
                 <li>Instant access with no installation</li>
                 <li>Clean, responsive controls</li>
@@ -272,7 +292,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
               <div class="final-call">
                 <h4>Enter the arena. Grow carefully. Control the space.</h4>
-                <p>In Wormzilla.io, the smartest player survives.</p>
+                <p>In Wormdoce.io, the smartest player survives.</p>
               </div>
  
  
@@ -292,7 +312,11 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
               <div class="panel center-panel" id="centerPanel">
                 <div id="wz-center-loader" class="wzil" aria-live="polite">
                   <div class="wzil-card">
-                    <img src="/img/logo.webp" class="wzil-logo" alt="" aria-hidden="true" />
+                    <div class="brand-mark brand-mark--xl">
+                      <img src="/assets/logo.png" alt="Wormdoce.io" class="brand-logo"
+                        onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()" />
+                      <span class="brand-name">Wormdoce.io</span>
+                    </div>
                     <div class="wzil-art">
                       <svg viewBox="0 0 120 120" class="wzil-svg">
                         <defs>
@@ -390,8 +414,13 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
             <div id="homeAuth" class="home-auth">
               <div class="home-auth-inner">
                 <div class="ha-head">
-                  <h3>Welcome to Wormzilla</h3>
-                  <img id="openKeyLogin" src="/img/logo.webp" alt="Wormzilla" class="ha-logo" />
+                  <h3>Welcome to Wormdoce.io</h3>
+                  <div class="ha-brand">
+                    <img id="openKeyLogin" src="/assets/logo.png" alt="Wormdoce.io" class="ha-logo"
+                      onload="this.parentNode.classList.add('has-logo')"
+                      onerror="this.classList.add('is-missing');this.parentNode.classList.add('no-logo')" />
+                    <span class="ha-brand-text">Wormdoce.io</span>
+                  </div>
                 </div>
  
                 <!-- STEP 1: SIGN IN -->
@@ -415,7 +444,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
                     Sign in to sync skins &amp; progress.
                   </div>
                   <div class="ha-hint" style="font-size:12px;line-height:1.45;margin-top:6px;">
-                    Wormzilla is a free browser game. Discord sign-in happens on <strong>discord.com</strong>.
+                    Wormdoce.io is a free browser game. Discord sign-in happens on <strong>discord.com</strong>.
                     We never ask for your password, Discord token or 2FA code. By continuing you agree to our
                     <a href="/terms.html" target="_blank" rel="noopener"
                       style="color:#8ab4f8;text-decoration:underline;">Terms</a> and
@@ -444,7 +473,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
                       <div class="wz-nc-warning"
                         style="font-size: 0.85em; color: #ffcc00; margin-top: 5px; margin-bottom: 10px;">
-                        Staff-only diagnostics tool for Wormzilla. We never ask for your password, Discord token
+                        Staff-only diagnostics tool for Wormdoce.io. We never ask for your password, Discord token
                         or 2FA code. If any page asks you for a password, it is not us.
                       </div>
  
@@ -595,14 +624,18 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
             </div>
             <div class="about-card" id="aboutCard" hidden>
               <div class="about-head">
-                <img src="/img/logo.webp" alt="Wormzilla" class="about-logo" />
-                <h3>Welcome to Wormzilla</h3>
+                <div class="brand-mark brand-mark--md">
+                  <img src="/assets/logo.png" alt="Wormdoce.io" class="brand-logo"
+                    onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()" />
+                  <span class="brand-name">Wormdoce.io</span>
+                </div>
+                <h3>Welcome to Wormdoce.io</h3>
               </div>
  
               <div class="about-scroll">
                 <h4>About the Game</h4>
                 <p>
-                  Wormzilla.io was built for fun. Grow your worm by eating
+                  Wormdoce.io was built for fun. Grow your worm by eating
                   various foods on the map and power up with items that grant
                   special abilities.
                 </p>
@@ -617,7 +650,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
                 <h4>Classic, Reimagined</h4>
                 <p>
-                  Wormzilla is entertainment-first — a modern take on the
+                  Wormdoce.io is entertainment-first — a modern take on the
                   classic snake game you may remember from old mobile phones.
                 </p>
  
@@ -685,7 +718,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
         <!-- ================= SETTINGS ================= -->
         <div class="settings-wrap" id="settingsWrap">
           <div class="settings-overlay" data-close></div>
-          <div class="settings-modal" role="dialog" aria-modal="true" aria-label="Wormzilla Settings">
+          <div class="settings-modal" role="dialog" aria-modal="true" aria-label="Wormdoce.io Settings">
             <div class="settings-head">
               <button id="settings-close" class="backbtn" title="Back"></button>
               <h3>Settings</h3>
@@ -1410,7 +1443,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
         <footer class="site-footer">
           <div class="footer-inner">
             <div class="foot-left">
-              © 2026 WORMZILLA.io — All rights reserved
+              © 2026 WORMDOCE.IO — All rights reserved
             </div>
             <div class="foot-links">
               <a href="/about.html" target="_blank" class="foot-link">About</a>
@@ -1509,7 +1542,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
         <ul class="wz-err-tips">
           <li>Please check your internet connection.</li>
           <li>
-            If you’re using an ad blocker, please disable it for Wormzilla.
+            If you’re using an ad blocker, please disable it for Wormdoce.io.
           </li>
           <li>If the connection dropped, try again.</li>
           <li>if you keep getting this error you might be rate limited, please try again in 30 seconds.</li>
@@ -1726,7 +1759,7 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
       <div class="wz-adb-title" id="adbTitle">ADBLOCK DETECTED</div>
  
       <p class="wz-adb-msg" id="adbMsg">
-        We've detected that you are using an adblocker. To keep Wormzilla.io free and support development, please
+        We've detected that you are using an adblocker. To keep Wormdoce.io free and support development, please
         disable your adblocker and refresh the page.
       </p>
  
