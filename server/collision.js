@@ -88,9 +88,7 @@ function checkFoodCollision(player, world) {
     world.eatenFood.push(food);
     // Grow player
     // Each candy is worth ~1 HUD point (score = kb * 50), body food more.
-    const value = food.isBodyFood
-      ? Math.max(0.04, food.sizeTier * 0.08)
-      : cfg.FOOD_VALUE;
+    const value = food.value !== undefined ? food.value : cfg.FOOD_VALUE;
     player.kb += value;
   }
   return eaten.length;

@@ -82,4 +82,17 @@ function skinIds() {
   return entries('skins').map(s => Number(s.id));
 }
 
-module.exports = { decode, itemInfo, skinIds, TABLES };
+// Which loot texture a dead worm of this skin should leave behind. The mapping
+// is precomputed by tools/art/build_registry.py (nearest loot palette colour to
+// the skin's own colour), so it stays in sync with the art without the server
+// having to know any palette.
+function lootIndexForSkin(id) {
+  const reg = registry();
+  const map = reg.lootBySkin || {};
+  const idx = Number(map[String(Number(id))]);
+  const count = Number(reg.lootTypes) || 0;
+  if (!Number.isFinite(idx) || count <= 0) return 0;
+  return ((idx % count) + count) % count;
+}
+
+module.exports = { decode, itemInfo, skinIds, lootIndexForSkin, TABLES, registry };

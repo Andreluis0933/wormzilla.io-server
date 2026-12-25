@@ -136,7 +136,7 @@ def main():
     new_frames = {k: v for k, v in reg['3'].items() if k in used}
     new_frames.update(side['frames'])
     new_frames.update(frames)
-    for name in orders['food']:
+    for name in orders['food'] + orders.get('loot', []):
         new_frames[name]['7'] = int(args.food_ref)
         new_frames[name]['8'] = int(args.food_ref)
     reg['3'] = new_frames
@@ -178,6 +178,48 @@ def main():
         reg['portionDict'][k] = {'base': food[int(k) % len(food)], 'glow': 'wdf_glow'}
     reg['portionDict'].update(side['portion'])
 
+    # death loot gets its own portion ids right after the candy block, so the
+    # server can pick a colour without touching the normal candy range.
+    loot = orders.get('loot', [])
+    loot_colors = meta.get('lootColors', [])
+    loot_base = len(food)
+    for i, nm in enumerate(loot):
+        reg['portionDict'][str(loot_base + i)] = {'base': nm, 'glow': 'wdl_glow'}
+
+    # Which loot colour each skin should drop: nearest loot palette colour to
+    # the actual paint of that skin's first sprite (averaged over its opaque
+    # pixels), baked here so the server needs no palette of its own.
+    from PIL import Image
+
+    atlases = {}
+
+    def mean_color(frame_name):
+        f = meta['frames'][frame_name]
+        path = meta['atlases'].get(f['0'], '/images/wd/atlas.webp')
+        if path not in atlases:
+            atlases[path] = Image.open(os.path.join(ROOT, path.lstrip('/'))).convert('RGBA')
+        crop = atlases[path].crop((f['1'], f['2'], f['1'] + f['3'], f['2'] + f['4']))
+        raw = crop.tobytes()
+        px = [raw[i:i + 3] for i in range(0, len(raw), 4) if raw[i + 3] > 200]
+        if not px:
+            return (255, 255, 255)
+        return tuple(sum(p[c] for p in px) // len(px) for c in range(3))
+
+    def nearest_loot(color):
+        best, best_d = 0, None
+        for i, lc in enumerate(loot_colors):
+            d = sum((int(color[c]) - int(lc[c])) ** 2 for c in range(3))
+            if best_d is None or d < best_d:
+                best, best_d = i, d
+        return best
+
+    reg['lootBySkin'] = {
+        str(skin['id']): nearest_loot(mean_color(skin['base'][0]))
+        for skin in reg['skinArrayDict'] if skin.get('base')
+    }
+    reg['lootBase'] = loot_base
+    reg['lootTypes'] = len(loot)
+
     # 6. sanity: nothing may reference a missing image or sprite
     missing_img = [f for f in reg['3'].values() if f['0'] not in reg['1']]
     assert not missing_img, missing_img[:3]
@@ -193,6 +235,7 @@ def main():
             assert nm in reg['3'], (skin['id'], nm)
     for k, v in reg['portionDict'].items():
         assert v['base'] in reg['3'] and v['glow'] in reg['3'], (k, v)
+    assert len(reg['lootBySkin']) == len(reg['skinArrayDict']), 'lootBySkin incomplete'
 
     open(REGISTRY, 'w').write(encode(reg))
     print('registry written: %d frames, %d skins, %d hats, %d eyes, %d mouths, '

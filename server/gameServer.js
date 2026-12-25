@@ -551,14 +551,15 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt, deferred) {
     w.writeFloat32(isAbility ? 1 : s.sizeTier); // Ac -- scale factor
     // gb -- texture/skin registry index. Decoded the client's real registry
     // (media/registry.wormzilla, portionDict) to confirm the valid ids: food
-    // textures are 0-33, ability orb textures are a SEPARATE block at
+    // textures are 0-57 (34 candies, then 24 death loot colours, see
+    // cfg.FOOD_TEXTURE_TYPES), ability orb textures are a SEPARATE block at
     // 200-207 ("ability_0a".."ability_7a"). The client's be() ctor also uses
     // "80 <= gb" as an internal flag to render the orb at flat scale instead
     // of using the spawn's Ac/sizeTier -- 200+ already satisfies that, so no
     // separate flag byte is needed. Using a food id for abilities (as before)
     // both showed the wrong icon and could crash the client's texture lookup
     // (this.Um[gb] undefined) whenever the food/ability ranges didn't line up.
-    w.writeUint8(isAbility ? (200 + (s.type % cfg.ABILITY_TYPES)) : (s.type % cfg.FOOD_TYPES));
+    w.writeUint8(isAbility ? (200 + (s.type % cfg.ABILITY_TYPES)) : (s.type % cfg.FOOD_TEXTURE_TYPES));
   }
 
   // Section 2: Food "grow pulse" animation ($k in client -- T.Tn.h.prototype.$k).

@@ -32,12 +32,26 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
   `images/wd/atlas.webp` e o slot `"0"` aponta para ele.
 - Ao gerar arte nova: `gen_art.py` → `merge_atlas.py` → `build_registry.py`
   (`--food-ref` controla o tamanho do doce; 78 = doces pequenos).
-- Acessórios (chapéus/olhos/boca/óculos) usam `5`,`6` = offset em pixels do
-  "ponto da cabeça" dentro do sprite **recortado**, e `7`,`8` = caixa que o
-  cliente escala para uma cabeça. Como o packer recorta o sprite, o offset tem
-  de ser a âncora no recorte (a meia-célula antiga empurrava tudo para a
-  esquerda/baixo) e a caixa é `max(w,h) * zoom` do próprio sprite — com a
-  célula vazia de 130px o chapéu saía com ~58% do tamanho da cabeça.
+- Acessórios (chapéus/olhos/boca/óculos): o cliente monta o frame em
+  `y.xm(h, p, _)` e o renderizador em `rt.prototype.sb` faz
+  `anchor = 0.5 - (5 - 0.5*7)/w` e `size = cabeca * w / 8`. Ou seja, **`5`,`6`
+  não são a âncora**: são a posição do "ponto da cabeça" medida a partir da
+  esquerda/topo *dentro da caixa* `7`,`8`, e a âncora real em pixels é
+  `x = w/2 + 7/2 - 5` (idem em y com `6`,`8`). Usar `5`,`6` direto (como se
+  fossem a âncora) empurrava olhos/óculos ~0,27 cabeça para trás e chapéus
+  para o lado errado. `tools/art/gen_art.py` agora declara onde a arte deve
+  ficar (`EYES_PLACE`/`GLASSES_PLACE`/`MOUTH_PLACE`/`HAT_GAP`, em frações de
+  cabeça) medindo o centroide sólido do sprite recortado, e daí deriva `5..8`.
+- A arte dos olhos/boca/óculos é desenhada em "face space" (x = lateral,
+  y = para a boca) e rotacionada 90° no `finish_head_sprite`, porque em worm
+  space +x é a direção do movimento: sem a rotação os dois olhos ficam um
+  atrás do outro.
+- Doces e loot: `portionDict` 0-33 = doces, 34-57 = loot de morte (24 cores,
+  `cfg.LOOT_TEXTURE_BASE`/`LOOT_TYPES`). O byte enviado é `type %
+  cfg.FOOD_TEXTURE_TYPES`, então os dois blocos precisam existir no registro
+  (o teste `every candy and loot texture...` garante isso).
+- `--food-ref` maior = doce menor (o `7` do frame vira o divisor do tamanho).
+  112 dá doces de ~0,35 cabeça; 72 fica grande demais.
 
 ## Loja e skins
 

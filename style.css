@@ -5153,3 +5153,234 @@ body.auth-locked #wz-center-loader .wzil-wrap {
   background: radial-gradient(closest-side, rgba(9, 3, 16, 0.45), rgba(9, 3, 16, 0));
   border-radius: 50%;
 }
+
+/* =============== SHOP PANEL (overlays the start screen) =============== */
+/* The bundled full screen store is retired: it never saved anything and put a
+   fake wallet in front of the player. Its markup stays in the DOM (the client
+   initialises against it) but is never shown. */
+#wzs-store {
+  display: none !important;
+}
+
+#wdShop {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+}
+#wdShop.active {
+  display: block;
+}
+#wdShop .wd-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 4, 20, 0.45);
+}
+
+.wd-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 20px));
+  max-height: min(60vh, 520px);
+  border-radius: 20px;
+  border: 2px solid #0b0616;
+  background: linear-gradient(180deg, #35134f 0%, #1b0a2c 100%);
+  box-shadow: 0 0 0 2px #a45cff44, 0 18px 44px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 #ffffff1f;
+  color: #fff;
+  overflow: hidden;
+  animation: wdPanelIn 0.16s ease-out;
+}
+
+@keyframes wdPanelIn {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.wd-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, #ffffff14, #0000);
+  border-bottom: 2px solid #0b0616;
+}
+
+.wd-panel-title {
+  margin: 0;
+  font: 900 18px/1.1 Inter, system-ui, sans-serif;
+  letter-spacing: 0.2px;
+  text-shadow: 0 2px 0 #00000066;
+}
+
+.wd-panel-back,
+.wd-panel-close {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1.5px solid #0b0616;
+  background: linear-gradient(180deg, #a45cff, #5c1fb8);
+  box-shadow: 0 3px 0 #3b0f73;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.12s, filter 0.12s;
+}
+.wd-panel-back:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-left: 3px solid #ffe0b3;
+  border-bottom: 3px solid #ffe0b3;
+  transform: rotate(45deg);
+  margin-left: 3px;
+}
+.wd-panel-back.is-root:before {
+  transform: rotate(135deg) translate(-3px, -3px);
+}
+.wd-panel-close {
+  margin-left: auto;
+  color: #ffe0b3;
+  font: 900 20px/1 Inter, system-ui, sans-serif;
+  background: linear-gradient(180deg, #ff7ba8, #c41f5b);
+  box-shadow: 0 3px 0 #7d1139;
+}
+.wd-panel-back:hover,
+.wd-panel-close:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.wd-panel-back:active,
+.wd-panel-close:active {
+  transform: translateY(1px);
+}
+
+.wd-panel-body {
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.wd-views[data-wd-view="home"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.wd-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 2px solid #0b0616;
+  background: radial-gradient(120% 100% at 50% 0%, #5a2a86 0%, #2a1040 70%);
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 4px 0 #12071f;
+  cursor: pointer;
+  color: #fff;
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+}
+.wd-tile:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: inset 0 1px 0 #ffffff26, 0 6px 0 #12071f, 0 0 18px #9cff6855;
+}
+.wd-tile:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 2px 0 #12071f;
+}
+.wd-tile-art {
+  width: 100%;
+  height: auto;
+  max-height: 150px;
+  object-fit: contain;
+}
+.wd-tile-label {
+  font: 900 16px/1 Inter, system-ui, sans-serif;
+  color: #9cff68;
+  text-shadow: 0 2px 0 #00000066;
+}
+
+.wd-group + .wd-group {
+  margin-top: 12px;
+}
+.wd-group-title {
+  margin: 0 0 6px;
+  font: 900 13px/1 Inter, system-ui, sans-serif;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #d9b8ff;
+}
+.wd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  gap: 7px;
+}
+.wd-item {
+  position: relative;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border-radius: 12px;
+  border: 2px solid #0b0616;
+  background: #ffffff0f;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.1s, box-shadow 0.1s;
+}
+.wd-item:hover {
+  background: #ffffff1f;
+  transform: translateY(-1px);
+}
+.wd-item.is-on {
+  border-color: #9cff68;
+  background: #9cff6820;
+  box-shadow: 0 0 0 2px #9cff6855, 0 0 14px #9cff6844;
+}
+.wd-item.is-on:after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9cff68;
+  box-shadow: 0 0 6px #9cff68;
+}
+.wd-item-art {
+  width: 100%;
+  height: auto;
+}
+.wd-item.is-none {
+  background: #ffffff08;
+}
+.wd-none-mark {
+  font: 900 22px/1 Inter, system-ui, sans-serif;
+  color: #b58fe0;
+}
+
+@media (max-width: 560px) {
+  .wd-panel {
+    width: calc(100vw - 12px);
+    max-height: 64vh;
+    bottom: 8px;
+  }
+  .wd-panel-body {
+    padding: 10px;
+  }
+  .wd-grid {
+    grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+    gap: 6px;
+  }
+  .wd-tile-label {
+    font-size: 14px;
+  }
+}

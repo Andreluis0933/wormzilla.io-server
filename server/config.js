@@ -24,20 +24,36 @@ module.exports = {
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
   
   // Food
-  FOOD_COUNT_MAX: parseInt(process.env.FOOD_COUNT_MAX || '6000', 10),
-  // NOTE: must match the client's actual portionDict food-id range, decoded
-  // from media/registry.wormzilla -- the real registry only defines food
-  // texture ids 0-33 (34 entries: "food_0".."food_33"). Ability orb textures
-  // live at a SEPARATE, non-contiguous id range (200-207, "ability_0a".."
-  // ability_7a") in that same dict -- they are not "food ids 34-41" as a
-  // contiguous range might suggest. Sending any id outside 0-33 for food (the
-  // old value of 42 produced ids up to 41, landing in the 34-41 gap that
-  // doesn't exist in the registry) makes the client's texture lookup
+  FOOD_COUNT_MAX: parseInt(process.env.FOOD_COUNT_MAX || '9000', 10),
+  // NOTE: must match the client's candy block in portionDict, decoded from
+  // media/registry.wormzilla -- candy texture ids are 0-33 (34 entries:
+  // "wdf_0".."wdf_33"); ids 34-57 are the death-loot colours below. Ability
+  // orb textures live at a SEPARATE, non-contiguous id range (200-207,
+  // "ability_0a".."ability_7a") in that same dict -- they are not "food ids
+  // 34-41" as a contiguous range might suggest. Sending any id outside the
+  // candy range for food made the client's texture lookup
   // (T.La.prototype.tl -> this.Um[gb]) return undefined, which crashes with
   // "Cannot read properties of undefined (reading 'Ja')" the next render
   // frame (T.ol.De.prototype.rc reading that undefined value's .Ja field).
   FOOD_TYPES: 34,
+  // portionDict now also carries death-loot textures right after the candy
+  // block: 34 = first loot colour (see tools/art/build_registry.py). The wire
+  // byte must be able to reach them, so it is taken modulo this total.
+  FOOD_TEXTURE_TYPES: 58,
+  LOOT_TEXTURE_BASE: 34,
+  LOOT_TYPES: 24,
   FOOD_VALUE: 0.02,
+
+  // Death loot, sized from the dead worm: a long worm leaves more candy and
+  // each piece is worth more, so eating a big corpse actually pays off.
+  LOOT_MIN_PIECES: 4,
+  LOOT_MAX_PIECES: 46,
+  LOOT_PIECES_PER_SEGMENT: 0.8,
+  LOOT_SCALE: 1.75,
+  LOOT_MAX_SCALE: 2.9,
+  LOOT_BASE_VALUE: 0.05,
+  LOOT_VALUE_PER_KB: 0.012,
+  LOOT_MAX_VALUE: 0.4,
 
   // Arena wall
   //

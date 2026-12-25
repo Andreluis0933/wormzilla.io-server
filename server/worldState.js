@@ -1,6 +1,7 @@
 'use strict';
 
 const cfg = require('./config');
+const catalog = require('./catalog');
 
 // ─── ID Generators ─────────────────────────────────────────────────────────
 
@@ -163,9 +164,19 @@ class Food {
   }
 }
 
+// Most candies are tiny; a few chunky ones break the uniform look. The scale
+// is what the client multiplies the sprite by (Ac in the spawn packet).
+function randomCandyScale() {
+  const r = Math.random();
+  if (r < 0.60) return 0.72 + Math.random() * 0.22;
+  if (r < 0.87) return 0.94 + Math.random() * 0.2;
+  if (r < 0.97) return 1.14 + Math.random() * 0.2;
+  return 1.34 + Math.random() * 0.24;
+}
+
 function spawnFood() {
   const pos = randomWorldPos();
-  return new Food(pos.x, pos.y, Math.floor(Math.random() * cfg.FOOD_TYPES), 1);
+  return new Food(pos.x, pos.y, Math.floor(Math.random() * cfg.FOOD_TYPES), randomCandyScale());
 }
 
 // ─── Ability Orb ───────────────────────────────────────────────────────────
@@ -247,13 +258,28 @@ class WorldState {
     }
   }
 
+  // A dead worm turns into candy along its own body. The amount and the value
+  // of each piece grow with the worm, the colour comes from its skin, and the
+  // candy stays on the floor until someone eats it (nothing expires it).
   spawnBodyFood(player) {
     const segs = player.segments;
+    if (!segs.length) return [];
+    const type = cfg.LOOT_TEXTURE_BASE + catalog.lootIndexForSkin(player.skin_id);
+    const count = Math.max(
+      cfg.LOOT_MIN_PIECES,
+      Math.min(cfg.LOOT_MAX_PIECES, Math.round(segs.length * cfg.LOOT_PIECES_PER_SEGMENT)),
+    );
+    const pieces = Math.min(count, segs.length);
+    const value = Math.min(cfg.LOOT_MAX_VALUE, cfg.LOOT_BASE_VALUE + player.kb * cfg.LOOT_VALUE_PER_KB);
+    const radius = typeof player.getRadius === 'function'
+      ? player.getRadius() : collisionRadius(player.kb);
+    const scale = Math.min(cfg.LOOT_MAX_SCALE, cfg.LOOT_SCALE + radius);
     const bodyFoods = [];
-    const step = Math.max(1, Math.floor(segs.length / 50)); // limit body food count
-    for (let i = 0; i < segs.length; i += step) {
-      const f = new Food(segs[i].x, segs[i].y, cfg.FOOD_TYPES - 1, 3);
+    for (let i = 0; i < pieces; i++) {
+      const seg = segs[Math.floor((i * segs.length) / pieces)];
+      const f = new Food(seg.x, seg.y, type, scale);
       f.isBodyFood = true;
+      f.value = value;
       this.food.set(f.id, f);
       bodyFoods.push(f);
     }

@@ -173,13 +173,18 @@ function vipStatusRateLimit(req, res, next) {
 
 // ─── Routes ────────────────────────────────────────────────────────────────
 
-// Serve registry file directly (already XOR-encoded)
+// Serve registry file directly (already XOR-encoded).
+// Revalidated on every load: a client holding an old copy reads stale texture
+// ids (the candy/loot portion ids grew), and a food texture it does not know is
+// a client side crash, so this file must never be served from a blind cache.
 app.get('/media/registry.wormzilla', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(CLIENT_ROOT, 'media', 'registry.wormzilla'));
 });
 
 // Also serve the one in /js/
 app.get('/js/registry.wormzilla', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(CLIENT_ROOT, 'js', 'registry.wormzilla'));
 });
 

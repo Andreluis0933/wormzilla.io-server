@@ -373,7 +373,46 @@ EYE_KINDS = ['round', 'big', 'almond', 'sleepy', 'angry', 'cat', 'star', 'heart'
 NEW_EYES = [('sparkle', 9001), ('sparkle', 9002), ('candy', 9003), ('candy', 9004)]
 
 
-def draw_eyes(kind, iris, accent, w=130, h=130, cx=80.0, cy=55.0):
+# Where each part sits on the head, in fractions of one head: (forward, side),
+# measured on the art itself. The eyes own the reference spot and the glasses
+# reuse it, so the two always line up; the mouth goes towards the nose and hats
+# hang off the top edge of the head.
+EYES_PLACE = (0.06, 0.0)
+GLASSES_PLACE = (0.06, 0.0)
+MOUTH_PLACE = (0.32, 0.0)
+HAT_GAP = 0.22
+# The parts are drawn inside a 130px cell, so the cell has to be divided by
+# these zooms to make one head: bigger zoom = bigger part on the head. The eyes
+# set the scale, glasses follow them exactly, and the mouth is slightly smaller.
+EYES_ZOOM = 1.5
+GLASSES_ZOOM = 1.5
+MOUTH_ZOOM = 1.35
+
+
+def sprite_bounds(img, thr=200):
+    """Solid-art centroid and lowest row, ignoring the soft drop shadow."""
+    alpha = np.array(img)[:, :, 3]
+    ys, xs = np.nonzero(alpha >= thr)
+    if len(xs) == 0:
+        return img.width * 0.5, img.height * 0.5, img.height
+    return float(xs.mean()), float(ys.mean()), float(ys.max())
+
+
+def finish_head_sprite(img, w, h, forward):
+    """Rotate a face part into worm space.
+
+    The art below is drawn in screen terms: eyes side by side along x, mouths
+    opening downwards. In worm space +x is the direction of travel and +y is
+    the side of the head, so a quarter turn clockwise puts the eyes across the
+    head (instead of queued one behind the other down the body) and makes
+    mouths open forwards. `forward` slides the part towards the nose.
+    """
+    out = canvas(w, h)
+    out.alpha_composite(img.transpose(Image.ROTATE_270), (int(forward * SS), 0))
+    return done(out, w, h), (w * 0.5 + forward, h * 0.5)
+
+
+def draw_eyes(kind, iris, accent, w=130, h=130, cx=65.0, cy=65.0):
     img = canvas(w, h)
     d = ImageDraw.Draw(img)
     dark = (26, 22, 34)
@@ -439,7 +478,7 @@ def draw_eyes(kind, iris, accent, w=130, h=130, cx=80.0, cy=55.0):
         else:  # glow
             ellipse(d, (ex - 14, ey - 14, ex + 14, ey + 14), accent, dark, 2)
             ellipse(d, (ex - 6, ey - 6, ex + 6, ey + 6), (255, 255, 255), None)
-    return done(img, w, h)
+    return finish_head_sprite(img, w, h, 0)
 
 
 # ── mouths: 25 styles ───────────────────────────────────────────────────
@@ -476,7 +515,7 @@ def open_mouth(d, box, ink, white, tongue, fangs=0, tongue_amt=1.0):
         poly(d, [(px - 6, inset[1]), (px + 6, inset[1]), (px, inset[1] + 18)], white, None)
 
 
-def draw_mouth(kind, w=130, h=130, cx=84.0, cy=88.0):
+def draw_mouth(kind, w=130, h=130, cx=65.0, cy=65.0):
     img = canvas(w, h)
     d = ImageDraw.Draw(img)
     ink = (34, 18, 30)
@@ -576,7 +615,7 @@ def draw_mouth(kind, w=130, h=130, cx=84.0, cy=88.0):
         ellipse(d, (cx - 18, cy - 6, cx + 18, cy + 20), lip, ink, 4)
         d.line([(cx - 18) * SS, (cy + 7) * SS, (cx + 18) * SS, (cy + 7) * SS],
                fill=lip_dark, width=int(3 * SS))
-    return done(img, w, h)
+    return finish_head_sprite(img, w, h, 0)
 
 
 # ── glasses: 17 styles ──────────────────────────────────────────────────
@@ -588,7 +627,7 @@ GLASS_KINDS = ['round', 'square', 'sunglasses', 'heart', 'star', '3d', 'monocle'
 NEW_GLASSES = [('lollipop', 9001), ('gummy', 9002), ('sprinkle', 9003)]
 
 
-def draw_glasses(kind, frame_col, lens_col, w=130, h=130, cx=80.0, cy=55.0):
+def draw_glasses(kind, frame_col, lens_col, w=130, h=130, cx=65.0, cy=65.0):
     img = canvas(w, h)
     d = ImageDraw.Draw(img)
     for s in (-1, 1):
@@ -670,230 +709,127 @@ def draw_glasses(kind, frame_col, lens_col, w=130, h=130, cx=80.0, cy=55.0):
                         (255, 190, 220), None)
     if kind != 'visor':
         d.line([(cx - 3, cy - 2), (cx + 3, cy - 2)], fill=frame_col, width=int(4 * SS))
-    return done(img, w, h)
+    return finish_head_sprite(img, w, h, 0)
 
 
-# ── food: 34 candies ────────────────────────────────────────────────────
-FOOD_KINDS = [
-    'candy', 'lollipop', 'truffle', 'apple', 'strawberry', 'cherry', 'orange',
-    'grapes', 'banana', 'watermelon', 'blueberry', 'donut', 'cookie', 'cupcake',
-    'jelly', 'marshmallow', 'macaron', 'gummy', 'chocolate', 'pie', 'icecream',
-    'pretzel', 'popcorn', 'taffy', 'gumdrop', 'honey', 'candycorn', 'swirl',
-    'mint', 'waffle', 'peach', 'kiwi', 'pineapple', 'pear',
+# ── food: round shiny candies ───────────────────────────────────────────
+# Every candy is a glossy ball: the sphere shading is a lambert term from an
+# upper-left light plus a tight specular hotspot, which is what reads as
+# "balinha" at ten pixels wide. Colours are spread over the wheel so the arena
+# never looks monochrome.
+FOOD_PALETTE = [
+    (255, 92, 120), (255, 140, 76), (255, 196, 70), (248, 232, 96),
+    (176, 226, 84), (108, 216, 110), (66, 210, 168), (66, 208, 222),
+    (74, 172, 250), (94, 128, 248), (134, 108, 242), (180, 104, 234),
+    (224, 104, 214), (246, 108, 168), (255, 152, 194), (255, 206, 138),
+    (206, 246, 138), (146, 240, 214), (166, 206, 252), (206, 176, 252),
+    (255, 120, 96), (120, 230, 168), (120, 200, 250), (250, 176, 96),
+    (232, 120, 190), (168, 224, 120), (120, 220, 232), (200, 160, 240),
+    (255, 170, 170), (170, 236, 200), (180, 214, 255), (255, 224, 176),
+    (240, 150, 220), (160, 240, 130),
 ]
+LOOT_PALETTE = [
+    (255, 74, 116), (255, 124, 54), (255, 188, 40), (244, 232, 60),
+    (166, 236, 56), (66, 216, 104), (40, 216, 170), (44, 208, 232),
+    (54, 154, 252), (92, 116, 252), (140, 92, 246), (190, 82, 238),
+    (234, 82, 214), (252, 92, 168), (255, 148, 200), (255, 214, 146),
+    (204, 255, 146), (140, 252, 226), (166, 208, 255), (204, 176, 255),
+    (255, 96, 96), (104, 238, 148), (104, 198, 255), (255, 174, 88),
+]
+FOOD_PATTERNS = ['plain', 'stripe', 'dots', 'swirl', 'split', 'sparkle', 'ring']
 
 
-def shine(d, x, y, r):
-    ellipse(d, (x - r, y - r, x + r, y + r), (255, 255, 255, 210), None)
+def ball_sprite(color, pattern, accent, size=64, seed=0, shine=1.0):
+    """Glossy candy ball, drawn with a supersampled sphere shading pass."""
+    n = size * SS
+    lin = (np.arange(n) + 0.5) / n * 2.0 - 1.0
+    yy, xx = np.meshgrid(lin, lin)
+    r = np.sqrt(xx * xx + yy * yy)
+    R = 0.92
+    nz = np.sqrt(np.clip(1.0 - (r / R) ** 2, 0.0, 1.0))
+    nx, ny = xx / R, yy / R
+
+    t = np.zeros_like(xx)
+    if pattern == 'stripe':
+        t = 0.5 + 0.5 * np.sin(7.0 * (nx + ny) + seed)
+    elif pattern == 'swirl':
+        ang = np.arctan2(ny, nx)
+        t = 0.5 + 0.5 * np.sin(3.0 * ang + 9.0 * r)
+    elif pattern == 'split':
+        t = (np.sign(nx * 0.75 + ny * 0.66) > 0).astype(float)
+    elif pattern == 'ring':
+        t = (np.abs(r / R - 0.6) < 0.13).astype(float)
+    elif pattern == 'sparkle':
+        t = np.clip(np.abs(nx * ny) * 2.4, 0.0, 1.0) * 0.35
+
+    base = np.array(color, dtype=float)
+    acc = np.array(accent, dtype=float)
+    rgb = base[None, None, :] * (1.0 - t)[..., None] + acc[None, None, :] * t[..., None]
+
+    if pattern == 'dots':  # sugar sprinkles
+        rng = np.random.RandomState(seed + 17)
+        for _ in range(10):
+            dx, dy = rng.uniform(-0.7, 0.7, 2)
+            if dx * dx + dy * dy > 0.55:
+                continue
+            dot = ((xx - dx) ** 2 + (yy - dy) ** 2) < 0.013
+            rgb = rgb * (1.0 - dot)[..., None] + acc[None, None, :] * dot[..., None]
+
+    # sphere shading, light from the upper left
+    lx, ly, lz = -0.42, -0.52, 0.74
+    lam = np.clip(nx * lx + ny * ly + nz * lz, 0.0, 1.0)
+    rgb = rgb * (0.40 + 0.88 * lam)[..., None]
+    # tight highlight in the middle of the candy
+    spec = np.clip(lam, 0.0, 1.0) ** 20
+    rgb = rgb + 255.0 * spec[..., None] * (0.95 * shine)
+    rgb = rgb + 255.0 * (np.clip(1.0 - r / (R * 0.55), 0.0, 1.0) ** 2 * 0.14 * shine)[..., None]
+    # bounce light on the shadow side, then a dark rim so it pops off the floor
+    rim = np.clip(-(nx * 0.45 + ny * 0.65), 0.0, 1.0) ** 5
+    rgb = rgb + acc[None, None, :] * (rim * 0.4)[..., None]
+    rgb = rgb * (1.0 - (np.clip((r - (R - 0.07)) / 0.07, 0.0, 1.0) * 0.5))[..., None]
+
+    alpha = np.clip((R - r) * n / 2.2, 0.0, 1.0)
+    out = np.dstack([np.clip(rgb, 0, 255), alpha * 255.0]).astype(np.uint8)
+    return Image.fromarray(out, 'RGBA').resize((size, size), Image.LANCZOS)
 
 
-def draw_food(kind, color, accent, size=64):
+def glow_sprite(size=64, strength=150):
+    """Soft halo the client draws behind every candy."""
     img = canvas(size, size)
     d = ImageDraw.Draw(img)
     c = size / 2.0
-    dark = shade(color, 0.55)
-    light = shade(color, 1.35)
-
-    if kind == 'candy':
-        ellipse(d, (c - 14, c - 11, c + 14, c + 11), color, dark, 2)
-        for s in (-1, 1):
-            poly(d, [(c + s * 13, c - 6), (c + s * 24, c - 13), (c + s * 24, c + 13),
-                     (c + s * 13, c + 6)], light, dark, 2)
-        d.line([(c - 8, c - 11), (c - 4, c + 11)], fill=(255, 255, 255), width=int(3 * SS))
-        shine(d, c - 6, c - 5, 3.5)
-    elif kind == 'lollipop':
-        d.line([(c, c + 6), (c, c + 27)], fill=(240, 232, 220), width=int(4 * SS))
-        ellipse(d, (c - 18, c - 20, c + 18, c + 16), color, dark, 2)
-        for i in range(3):
-            d.arc([(c - 16 + i * 5) * SS, (c - 18 + i * 4) * SS, (c + 16 - i * 5) * SS,
-                   (c + 14 - i * 4) * SS], 20, 300, fill=accent, width=int(3 * SS))
-        shine(d, c - 8, c - 12, 4)
-    elif kind == 'truffle':
-        ellipse(d, (c - 16, c - 16, c + 16, c + 16), color, dark, 2)
-        rng = random.Random(7)
-        for _ in range(12):
-            px, py = c + rng.uniform(-12, 12), c + rng.uniform(-12, 12)
-            d.line([(px, py), (px + rng.uniform(-3, 3), py + rng.uniform(-3, 3))],
-                   fill=accent, width=int(2.4 * SS))
-        shine(d, c - 7, c - 8, 4)
-    elif kind == 'apple':
-        ellipse(d, (c - 15, c - 13, c + 15, c + 17), color, dark, 2)
-        d.line([(c, c - 13), (c + 1, c - 24)], fill=(120, 78, 48), width=int(3 * SS))
-        ellipse(d, (c + 3, c - 25, c + 15, c - 17), (110, 200, 110), dark, 1)
-        shine(d, c - 8, c - 6, 4)
-    elif kind == 'strawberry':
-        poly(d, [(c, c + 19), (c - 16, c - 6), (c - 8, c - 15), (c + 8, c - 15), (c + 16, c - 6)],
-             color, dark, 2)
-        ellipse(d, (c - 9, c - 20, c + 9, c - 10), (110, 200, 110), dark, 1)
-        rng = random.Random(3)
-        for _ in range(7):
-            px, py = c + rng.uniform(-10, 10), c + rng.uniform(-8, 12)
-            ellipse(d, (px - 1.6, py - 1.6, px + 1.6, py + 1.6), (255, 240, 180), None)
-        shine(d, c - 6, c - 2, 3)
-    elif kind == 'cherry':
-        for s, dy in ((-1, 4), (1, 0)):
-            ellipse(d, (c + s * 9 - 9, c + dy - 4, c + s * 9 + 9, c + dy + 14), color, dark, 2)
-            shine(d, c + s * 9 - 3, c + dy + 1, 2.6)
-        d.line([(c - 9, c + 2), (c + 2, c - 18)], fill=(120, 150, 70), width=int(2.4 * SS))
-        d.line([(c + 9, c - 2), (c + 2, c - 18)], fill=(120, 150, 70), width=int(2.4 * SS))
-        ellipse(d, (c, c - 24, c + 14, c - 16), (110, 200, 110), dark, 1)
-    elif kind == 'orange':
-        ellipse(d, (c - 18, c - 18, c + 18, c + 18), color, dark, 2)
-        for i in range(6):
-            ang = i * math.pi / 3
-            d.line([(c, c), (c + math.cos(ang) * 15, c + math.sin(ang) * 15)],
-                   fill=light, width=int(2 * SS))
-        ellipse(d, (c - 18, c - 18, c + 18, c + 18), None, accent, 2)
-        shine(d, c - 7, c - 8, 3.4)
-    elif kind == 'grapes':
-        for dy, offsets in ((-9, (-8, 0, 8)), (-1, (-12, -4, 4, 12)), (7, (-8, 0, 8)), (14, (-4, 4))):
-            for ox in offsets:
-                ellipse(d, (c + ox - 6, c + dy - 6, c + ox + 6, c + dy + 6), color, dark, 1)
-        d.line([(c, c - 14), (c + 2, c - 24)], fill=(120, 150, 70), width=int(2.4 * SS))
-        shine(d, c - 4, c - 12, 2.6)
-    elif kind == 'banana':
-        d.arc([(c - 20) * SS, (c - 22) * SS, (c + 20) * SS, (c + 22) * SS],
-              200, 340, fill=color, width=int(13 * SS))
-        d.arc([(c - 20) * SS, (c - 22) * SS, (c + 20) * SS, (c + 22) * SS],
-              200, 340, fill=light, width=int(5 * SS))
-    elif kind == 'watermelon':
-        d.pieslice([(c - 20) * SS, (c - 20) * SS, (c + 20) * SS, (c + 20) * SS],
-                   180, 360, fill=color, outline=dark, width=int(2 * SS))
-        d.pieslice([(c - 15) * SS, (c - 15) * SS, (c + 15) * SS, (c + 15) * SS],
-                   180, 360, fill=(255, 240, 240), outline=(110, 200, 110), width=int(3 * SS))
-        rng = random.Random(11)
-        for _ in range(6):
-            px, py = c + rng.uniform(-11, 11), c + rng.uniform(-2, 13)
-            ellipse(d, (px - 1.8, py - 2.4, px + 1.8, py + 2.4), (40, 30, 40), None)
-    elif kind == 'blueberry':
-        ellipse(d, (c - 15, c - 15, c + 15, c + 15), color, dark, 2)
-        poly(d, star_pts(c, c - 2, 7, 3.4), shade(color, 0.7), dark, 1)
-        shine(d, c - 7, c - 8, 3)
-    elif kind == 'donut':
-        ellipse(d, (c - 19, c - 19, c + 19, c + 19), (238, 196, 138), dark, 2)
-        ellipse(d, (c - 17, c - 17, c + 17, c + 17), color, None)
-        rng = random.Random(5)
-        for _ in range(14):
-            ang = rng.uniform(0, 2 * math.pi)
-            rad = rng.uniform(9, 16)
-            px, py = c + math.cos(ang) * rad, c + math.sin(ang) * rad
-            d.line([(px, py), (px + rng.uniform(-2.5, 2.5), py + rng.uniform(-2.5, 2.5))],
-                   fill=rng.choice([(255, 255, 255), (255, 230, 120), (120, 220, 255)]),
-                   width=int(2.4 * SS))
-        ellipse(d, (c - 7, c - 7, c + 7, c + 7), (0, 0, 0, 0), None)
-    elif kind == 'cookie':
-        ellipse(d, (c - 18, c - 18, c + 18, c + 18), color, dark, 2)
-        rng = random.Random(9)
-        for _ in range(6):
-            px, py = c + rng.uniform(-11, 11), c + rng.uniform(-11, 11)
-            ellipse(d, (px - 3, py - 3, px + 3, py + 3), (90, 56, 40), None)
-        shine(d, c - 7, c - 8, 3)
-    elif kind == 'cupcake':
-        poly(d, [(c - 13, c + 2), (c + 13, c + 2), (c + 10, c + 19), (c - 10, c + 19)],
-             (240, 200, 150), dark, 2)
-        for i in range(3):
-            ellipse(d, (c - 16 + i * 2, c - 16 + i * 6, c + 16 - i * 2, c + 6 + i * 6),
-                    color if i == 0 else light, dark, 2)
-        ellipse(d, (c - 4, c - 22, c + 4, c - 14), (255, 90, 120), None)
-    elif kind == 'jelly':
-        rrect(d, (c - 15, c - 12, c + 15, c + 15), 8, color, dark, 2)
-        rrect(d, (c - 10, c - 8, c + 2, c - 2), 4, (255, 255, 255), None)
-    elif kind == 'marshmallow':
-        rrect(d, (c - 15, c - 14, c + 15, c + 14), 10, color, dark, 2)
-        rrect(d, (c - 11, c - 10, c + 11, c + 10), 8, light, None)
-    elif kind == 'macaron':
-        ellipse(d, (c - 18, c - 16, c + 18, c + 2), color, dark, 2)
-        ellipse(d, (c - 18, c - 2, c + 18, c + 16), light, dark, 2)
-        rrect(d, (c - 17, c - 4, c + 17, c + 3), 3, accent, None)
-    elif kind == 'gummy':
-        ellipse(d, (c - 15, c - 20, c + 15, c + 2), color, dark, 2)
-        ellipse(d, (c - 13, c - 4, c + 13, c + 17), color, dark, 2)
-        for s in (-1, 1):
-            ellipse(d, (c + s * 12 - 5, c - 22, c + s * 12 + 5, c - 8), color, dark, 2)
-        shine(d, c - 5, c - 10, 3)
-    elif kind == 'chocolate':
-        rrect(d, (c - 17, c - 14, c + 17, c + 15), 3, color, dark, 2)
-        for i in range(2):
-            for j in range(2):
-                rrect(d, (c - 14 + i * 15, c - 11 + j * 14, c - 1 + i * 15, c + 1 + j * 14),
-                      2, light, None)
-    elif kind == 'pie':
-        poly(d, [(c, c - 16), (c + 18, c + 12), (c - 18, c + 12)], (238, 190, 130), dark, 2)
-        poly(d, [(c, c - 8), (c + 10, c + 12), (c - 10, c + 12)], color, None)
-    elif kind == 'icecream':
-        poly(d, [(c - 10, c), (c + 10, c), (c, c + 20)], (232, 190, 140), dark, 2)
-        ellipse(d, (c - 13, c - 16, c + 13, c + 4), color, dark, 2)
-        ellipse(d, (c - 8, c - 22, c + 8, c - 6), light, None)
-    elif kind == 'pretzel':
-        d.arc([(c - 17) * SS, (c - 17) * SS, (c + 17) * SS, (c + 17) * SS],
-              200, 340, fill=color, width=int(9 * SS))
-        d.arc([(c - 15) * SS, (c - 4) * SS, (c + 15) * SS, (c + 22) * SS],
-              30, 150, fill=color, width=int(9 * SS))
-    elif kind == 'popcorn':
-        for px, py in ((-9, 4), (0, -6), (9, 4), (-5, 10), (5, 10)):
-            ellipse(d, (c + px - 7, c + py - 7, c + px + 7, c + py + 7),
-                    (255, 244, 214) if (px + py) % 2 else (255, 232, 180), dark, 1)
-    elif kind == 'taffy':
-        rrect(d, (c - 16, c - 9, c + 16, c + 9), 8, color, dark, 2)
-        for i in range(3):
-            d.line([(c - 10 + i * 10, c - 9), (c - 10 + i * 10, c + 9)], fill=light,
-                   width=int(3 * SS))
-    elif kind == 'gumdrop':
-        poly(d, [(c, c - 17), (c + 5, c - 5), (c + 17, c - 5), (c + 8, c + 3), (c + 12, c + 15),
-                 (c, c + 8), (c - 12, c + 15), (c - 8, c + 3), (c - 17, c - 5), (c - 5, c - 5)],
-             color, dark, 2)
-        shine(d, c - 5, c - 6, 3)
-    elif kind == 'honey':
-        rrect(d, (c - 14, c - 10, c + 14, c + 16), 6, color, dark, 2)
-        rrect(d, (c - 15, c - 14, c + 15, c - 6), 4, accent, dark, 2)
-        ellipse(d, (c - 4, c + 2, c + 4, c + 10), (255, 255, 255), None)
-    elif kind == 'candycorn':
-        poly(d, [(c, c - 18), (c + 15, c + 14), (c - 15, c + 14)], color, dark, 2)
-        poly(d, [(c - 6, c + 2), (c + 6, c + 2), (c + 10, c + 13), (c - 10, c + 13)], accent, None)
-    elif kind == 'swirl':
-        ellipse(d, (c - 18, c - 18, c + 18, c + 18), color, dark, 2)
-        for i in range(2):
-            d.arc([(c - 13 + i * 5) * SS, (c - 13 + i * 5) * SS, (c + 13 - i * 5) * SS,
-                   (c + 13 - i * 5) * SS], 40, 320, fill=accent, width=int(4 * SS))
-        shine(d, c - 7, c - 8, 3)
-    elif kind == 'mint':
-        ellipse(d, (c - 18, c - 12, c + 18, c + 12), (245, 250, 252), dark, 2)
-        for i in range(3):
-            d.arc([(c - 14 + i * 6) * SS, (c - 9) * SS, (c + 14 - i * 6) * SS, (c + 9) * SS],
-                  200, 340, fill=color, width=int(3 * SS))
-    elif kind == 'waffle':
-        ellipse(d, (c - 18, c - 18, c + 18, c + 18), color, dark, 2)
-        for i in range(-2, 3):
-            d.line([(c + i * 7 - 10, c - 14), (c + i * 7 + 10, c + 14)], fill=dark,
-                   width=int(2 * SS))
-            d.line([(c + i * 7 - 10, c + 14), (c + i * 7 + 10, c - 14)], fill=dark,
-                   width=int(2 * SS))
-    elif kind == 'peach':
-        ellipse(d, (c - 16, c - 16, c + 16, c + 16), color, dark, 2)
-        d.arc([(c - 4) * SS, (c - 16) * SS, (c + 4) * SS, (c + 16) * SS], 90, 270,
-              fill=dark, width=int(2 * SS))
-        ellipse(d, (c + 2, c - 24, c + 14, c - 16), (110, 200, 110), dark, 1)
-        shine(d, c - 7, c - 7, 3.4)
-    elif kind == 'kiwi':
-        ellipse(d, (c - 18, c - 14, c + 18, c + 14), color, dark, 2)
-        ellipse(d, (c - 12, c - 9, c + 12, c + 9), (200, 240, 160), None)
-        for i in range(8):
-            ang = i * math.pi / 4
-            d.line([(c, c), (c + math.cos(ang) * 9, c + math.sin(ang) * 9)],
-                   fill=(60, 70, 40), width=int(1.6 * SS))
-    elif kind == 'pineapple':
-        ellipse(d, (c - 13, c - 8, c + 13, c + 18), color, dark, 2)
-        for i in range(-1, 2):
-            d.line([(c + i * 7 - 4, c - 8), (c + i * 7 + 4, c + 18)], fill=dark,
-                   width=int(1.6 * SS))
-        for s in (-1, 1):
-            poly(d, [(c, c - 8), (c + s * 12, c - 24), (c + s * 4, c - 10)], (110, 200, 110), dark, 1)
-    else:  # pear
-        ellipse(d, (c - 14, c - 2, c + 14, c + 18), color, dark, 2)
-        ellipse(d, (c - 9, c - 16, c + 9, c + 4), light, dark, 2)
-        d.line([(c, c - 16), (c, c - 24)], fill=(120, 78, 48), width=int(2.6 * SS))
-        shine(d, c - 6, c + 2, 3)
+    for rr in range(int(c - 2), 0, -3):
+        a = int(strength * (1 - rr / c) ** 1.6)
+        ellipse(d, (c - rr, c - rr, c + rr, c + rr), (255, 255, 255, a), None)
     return done(img, size, size)
+
+
+def build_food():
+    items, order = [], []
+    for i in range(len(FOOD_PALETTE)):
+        nm = 'wdf_%d' % i
+        color = FOOD_PALETTE[i]
+        accent = ACCENTS[i % len(ACCENTS)]
+        pattern = FOOD_PATTERNS[i % len(FOOD_PATTERNS)]
+        items.append({'name': nm, 'img': ball_sprite(color, pattern, accent, seed=i), 'ref': 40})
+        order.append(nm)
+    items.append({'name': 'wdf_glow', 'img': glow_sprite(64, 150)})
+    return items, order
+
+
+def build_loot():
+    """Candies a dead worm leaves behind: same ball, brighter and with a
+    stronger halo, tinted with the dead worm's own colour."""
+    items, order = [], []
+    for i, color in enumerate(LOOT_PALETTE):
+        nm = 'wdl_%d' % i
+        pattern = 'sparkle' if i % 3 == 0 else 'plain'
+        accent = mix(color, (255, 255, 255), 0.55)
+        items.append({'name': nm, 'img': ball_sprite(color, pattern, accent, seed=100 + i,
+                                                     shine=1.7), 'ref': 40})
+        order.append(nm)
+    items.append({'name': 'wdl_glow', 'img': glow_sprite(64, 210)})
+    return items, order
 
 
 # ── packing + main ──────────────────────────────────────────────────────
@@ -944,25 +880,24 @@ def _pack(items, name, max_w=2048, pad=4):
     for it, img, off, px_, py_ in pos:
         atlas.paste(img, (px_, py_), img)
         f = {'0': name, '1': px_, '2': py_, '3': img.width, '4': img.height}
-        if it.get('head') is not None:
-            # Accessory frames: (5, 6) is the pixel offset the client subtracts
-            # to put the head anchor at the worm's head, and (7, 8) is the box
-            # that gets scaled to one head. Sprites are cropped before packing,
-            # so the offset is the anchor inside the cropped image (using the
-            # uncropped cell half-size instead pushed every accessory left and
-            # down by the crop margin). The box is the sprite itself times a
-            # per-type zoom, so the art fills the head instead of floating at
-            # the middle of an empty 130px cell.
-            hx, hy = it['head']
-            hx -= off[0]
-            hy -= off[1]
+        if it.get('place') is not None or it.get('place_bottom') is not None:
+            # Accessory frames. The client turns (5, 6, 7, 8) into
+            #   anchor = 0.5 - (5 - 0.5*7) / w   (same shape for y, with 6/8/h)
+            #   size   = head * w / 8
+            # so the sprite pixel (5, 6) is what lands on the worm's head and
+            # one head equals 8 pixels of the sprite. Both are expressed here
+            # from the art itself: the solid centroid (or the bottom edge for
+            # hats) is put where the spec wants it relative to the head point.
             box = (max(img.width, img.height) if it.get('fit') else REF) * it.get('zoom', 1.0)
-            f['5'] = round(hx, 2)
-            f['6'] = round(
-                (REF * 0.5 + img.height * 0.5 - hy) * (box / REF)
-                - it.get('lift', 0.0) * box,
-                2,
-            )
+            cx, cy, bottom = sprite_bounds(img)
+            if it.get('place') is not None:
+                ax = cx - it['place'][0] * box
+                ay = cy - it['place'][1] * box
+            else:
+                ax = cx
+                ay = bottom + it['place_bottom'] * box
+            f['5'] = round(img.width * 0.5 + box * 0.5 - ax, 2)
+            f['6'] = round(img.height * 0.5 + box * 0.5 - ay, 2)
             f['7'] = int(round(box))
             f['8'] = int(round(box))
         if it.get('ref') is not None:
@@ -999,7 +934,7 @@ def build_hats():
             main = HUES[(HAT_SHAPES.index(shape) * 3 + k * 7) % len(HUES)]
             accent = ACCENTS[(HAT_SHAPES.index(shape) + k * 5) % len(ACCENTS)]
             nm = 'wdh_%d' % i
-            items.append({'name': nm, 'img': draw_hat(shape, main, accent), 'head': (65, 120), 'fit': True, 'zoom': 1.15, 'lift': 0.12})
+            items.append({'name': nm, 'img': draw_hat(shape, main, accent), 'place_bottom': HAT_GAP, 'fit': True, 'zoom': 1.15})
             order.append(nm)
             i += 1
     seen = {}
@@ -1009,7 +944,7 @@ def build_hats():
         main = HUES[(j * 6 + len(kind)) % len(HUES)]
         accent = ACCENTS[(j * 3 + 2) % len(ACCENTS)]
         nm = 'wdh_%d' % i
-        items.append({'name': nm, 'img': draw_hat(kind, main, accent), 'head': (65, 120), 'fit': True, 'zoom': 1.15, 'lift': 0.12})
+        items.append({'name': nm, 'img': draw_hat(kind, main, accent), 'place_bottom': HAT_GAP, 'fit': True, 'zoom': 1.15})
         order.append(nm)
         new.append({'id': nid, 'sprite': nm})
         i += 1
@@ -1026,13 +961,15 @@ def build_eyes():
         for ic in iris_colors:
             nm = 'wde_%d' % i
             accent = ACCENTS[i % len(ACCENTS)]
-            items.append({'name': nm, 'img': draw_eyes(kind, ic, accent), 'head': (65, 65)})
+            img, _head = draw_eyes(kind, ic, accent)
+            items.append({'name': nm, 'img': img, 'place': EYES_PLACE, 'zoom': EYES_ZOOM})
             order.append(nm)
             i += 1
     for kind, nid in NEW_EYES:
         nm = 'wde_%d' % i
         accent = ACCENTS[(i * 3) % len(ACCENTS)]
-        items.append({'name': nm, 'img': draw_eyes(kind, (60, 110, 200), accent), 'head': (65, 65)})
+        img, _head = draw_eyes(kind, (60, 110, 200), accent)
+        items.append({'name': nm, 'img': img, 'place': EYES_PLACE, 'zoom': EYES_ZOOM})
         order.append(nm)
         new.append({'id': nid, 'sprite': nm})
         i += 1
@@ -1043,11 +980,13 @@ def build_mouths():
     items, order, new = [], [], []
     for i, kind in enumerate(MOUTH_KINDS):
         nm = 'wdm_%d' % i
-        items.append({'name': nm, 'img': draw_mouth(kind), 'head': (65, 65)})
+        img, _head = draw_mouth(kind)
+        items.append({'name': nm, 'img': img, 'place': MOUTH_PLACE, 'zoom': MOUTH_ZOOM})
         order.append(nm)
     for kind, nid in NEW_MOUTHS:
         nm = 'wdm_%d' % len(order)
-        items.append({'name': nm, 'img': draw_mouth(kind), 'head': (65, 65)})
+        img, _head = draw_mouth(kind)
+        items.append({'name': nm, 'img': img, 'place': MOUTH_PLACE, 'zoom': MOUTH_ZOOM})
         order.append(nm)
         new.append({'id': nid, 'sprite': nm})
     return items, order, new
@@ -1056,55 +995,21 @@ def build_mouths():
 def build_glasses():
     items, order, new = [], [], []
     cols = [(40, 40, 48), (240, 200, 90), (250, 120, 160), (110, 200, 240), (150, 110, 220)]
-    lens = [(150, 220, 250, 150), (255, 240, 200, 150), (255, 210, 230, 150), (40, 44, 60, 220)]
+    lens = [(150, 220, 250, 130), (255, 240, 200, 130), (255, 210, 230, 130), (40, 44, 60, 145)]
     for i, kind in enumerate(GLASS_KINDS):
         if kind in dict(NEW_GLASSES):
             continue
         nm = 'wdg_%d' % i
-        img = draw_glasses(kind, cols[i % len(cols)], lens[i % len(lens)])
-        items.append({'name': nm, 'img': img, 'head': (65, 65)})
+        img, _head = draw_glasses(kind, cols[i % len(cols)], lens[i % len(lens)])
+        items.append({'name': nm, 'img': img, 'place': GLASSES_PLACE, 'zoom': GLASSES_ZOOM})
         order.append(nm)
     for kind, nid in NEW_GLASSES:
         nm = 'wdg_%d' % len(order)
-        img = draw_glasses(kind, cols[len(order) % len(cols)], lens[len(order) % len(lens)])
-        items.append({'name': nm, 'img': img, 'head': (65, 65)})
+        img, _head = draw_glasses(kind, cols[len(order) % len(cols)], lens[len(order) % len(lens)])
+        items.append({'name': nm, 'img': img, 'place': GLASSES_PLACE, 'zoom': GLASSES_ZOOM})
         order.append(nm)
         new.append({'id': nid, 'sprite': nm})
     return items, order, new
-
-
-FOOD_COLORS = {
-    'candy': (255, 92, 120), 'lollipop': (255, 140, 180), 'truffle': (112, 68, 46),
-    'apple': (230, 60, 60), 'strawberry': (240, 70, 90), 'cherry': (208, 40, 60),
-    'orange': (250, 160, 50), 'grapes': (150, 90, 200), 'banana': (255, 220, 90),
-    'watermelon': (84, 184, 94), 'blueberry': (92, 120, 220), 'donut': (255, 160, 190),
-    'cookie': (200, 150, 90), 'cupcake': (255, 170, 200), 'jelly': (230, 70, 90),
-    'marshmallow': (250, 250, 252), 'macaron': (200, 160, 235), 'gummy': (240, 80, 90),
-    'chocolate': (120, 72, 48), 'pie': (250, 170, 90), 'icecream': (255, 180, 200),
-    'pretzel': (190, 130, 70), 'popcorn': (255, 238, 190), 'taffy': (110, 220, 220),
-    'gumdrop': (170, 120, 240), 'honey': (245, 190, 80), 'candycorn': (255, 200, 70),
-    'swirl': (120, 215, 225), 'mint': (236, 250, 250), 'waffle': (230, 180, 90),
-    'peach': (255, 170, 140), 'kiwi': (140, 200, 90), 'pineapple': (250, 210, 90),
-    'pear': (170, 215, 110),
-}
-
-
-def build_food():
-    items, order = [], []
-    for i, kind in enumerate(FOOD_KINDS):
-        nm = 'wdf_%d' % i
-        color = FOOD_COLORS.get(kind, (255, 120, 160))
-        accent = ACCENTS[i % len(ACCENTS)]
-        items.append({'name': nm, 'img': draw_food(kind, color, accent), 'ref': 40})
-        order.append(nm)
-    # soft white glow used behind every candy
-    glow = canvas(64, 64)
-    dg = ImageDraw.Draw(glow)
-    for r in range(30, 0, -3):
-        a = int(150 * (1 - r / 32.0) ** 1.6)
-        ellipse(dg, (32 - r, 32 - r, 32 + r, 32 + r), (255, 255, 255, a), None)
-    items.append({'name': 'wdf_glow', 'img': done(glow, 64, 64)})
-    return items, order
 
 
 def main():
@@ -1117,6 +1022,7 @@ def main():
     mouths_items, mouth_order, new_mouths = build_mouths()
     glasses_items, glass_order, new_glasses = build_glasses()
     food_items, food_order = build_food()
+    loot_items, loot_order = build_loot()
 
     for name, items, fname, maxw, chunk in [
         ('wd_skins', skins_items, 'skins.webp', 2048, 1200),
@@ -1125,6 +1031,7 @@ def main():
         ('wd_mouths', mouths_items, 'mouths.webp', 1024, 25),
         ('wd_glasses', glasses_items, 'glasses.webp', 1024, 17),
         ('wd_food', food_items, 'food.webp', 1024, 35),
+        ('wd_loot', loot_items, 'loot.webp', 1024, 25),
     ]:
         for k in range(0, len(items), chunk):
             part = items[k:k + chunk]
@@ -1144,8 +1051,9 @@ def main():
     }
     meta['orders'] = {
         'hats': hat_order, 'eyes': eye_order, 'mouths': mouth_order,
-        'glasses': glass_order, 'food': food_order,
+        'glasses': glass_order, 'food': food_order, 'loot': loot_order,
     }
+    meta['lootColors'] = [list(c) for c in LOOT_PALETTE]
     with open(os.path.join(os.path.dirname(__file__), 'frames.json'), 'w') as fh:
         json.dump(meta, fh)
     print('frames.json written')
