@@ -38,6 +38,19 @@ module.exports = {
   // frame (T.ol.De.prototype.rc reading that undefined value's .Ja field).
   FOOD_TYPES: 34,
   FOOD_VALUE: 0.02,
+
+  // Arena wall
+  //
+  // The client draws the arena as a hard circle of radius `lh` (WORLD_HALF)
+  // and its segments are drawn much fatter than the collision radius: the
+  // sprite scale in T.Le.Tj is `2 * jb` per side and the pulse in Ka() widens
+  // it by up to 1.5x, so a worm stopped exactly at `lh - getRadius()` still
+  // pokes its body through the ring. Stopping at `lh - 1.65 * getRadius()`
+  // keeps the whole sprite inside the line the player can see, which is what
+  // "hitting the wall" has to look like.
+  WALL_MARGIN_MULT: 1.65,
+  // half thickness of the drawn ring, in world units
+  WALL_RING_HALF: 0.12,
   
   // Ability
   ABILITY_COUNT_MAX: 50,

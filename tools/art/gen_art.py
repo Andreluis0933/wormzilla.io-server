@@ -164,6 +164,21 @@ HAT_SHAPES = [
     'crown', 'party', 'tophat', 'cap', 'beanie', 'bowler', 'wizard', 'halo',
     'horns', 'cat_ears', 'bunny_ears', 'antennae', 'flower', 'bow', 'headband',
     'headphones', 'bucket', 'cowboy', 'propeller', 'cherry',
+    # candy set (appended after the original 20 so existing hat ids keep
+    # pointing at the same sprite -- see NEW_HATS below)
+    'lollipop', 'donut', 'cupcake', 'icecream', 'candycane', 'gumdrop',
+]
+
+# ids for the candy hats: the catalogue ids are stable (they are what the DB
+# stores in owned_hats/hat_id) so the new shapes get their own id block
+# instead of shifting everything the way a re-index would.
+NEW_HATS = [
+    ('lollipop', 9001), ('lollipop', 9002),
+    ('donut', 9003), ('donut', 9004),
+    ('cupcake', 9005), ('cupcake', 9006),
+    ('icecream', 9007), ('icecream', 9008),
+    ('candycane', 9009), ('candycane', 9010),
+    ('gumdrop', 9011), ('gumdrop', 9012),
 ]
 
 
@@ -274,6 +289,63 @@ def draw_hat(shape, main, accent, w=130, h=150, cy=120):
             ellipse(d, (cx + math.cos(ang) * 26 - 14, cy - 70 + math.sin(ang) * 8 - 7,
                         cx + math.cos(ang) * 26 + 14, cy - 70 + math.sin(ang) * 8 + 7),
                     accent, dark, 2)
+    elif shape == 'lollipop':
+        # stick planted on the head, disc with a spiral of candy
+        d.line([(cx, cy - 24), (cx + 2, cy - 58)], fill=(246, 238, 226), width=int(6 * SS))
+        ellipse(d, (cx - 30, cy - 96, cx + 30, cy - 40), light, dark, 3)
+        for rr, col in ((20, accent), (12, None), (5, None)):
+            d.arc([(cx - rr) * SS, (cy - 68 - rr * 0.55) * SS, (cx + rr) * SS,
+                   (cy - 68 + rr) * SS], 200, 520, fill=main if col is None else col,
+                  width=int(4 * SS))
+        ellipse(d, (cx - 20, cy - 88, cx - 6, cy - 74), (255, 255, 255, 170), None)
+    elif shape == 'donut':
+        ellipse(d, (cx - 38, cy - 84, cx + 38, cy - 22), main, dark, 3)
+        ellipse(d, (cx - 22, cy - 54, cx + 6, cy - 26), light, dark, 3)
+        for i in range(10):
+            ang = i * 2 * math.pi / 10 + 0.3
+            px = cx + math.cos(ang) * 26
+            py = cy - 53 + math.sin(ang) * 20
+            d.line([(px * SS, py * SS), ((px + 3) * SS, (py + 5) * SS)], fill=accent,
+                   width=int(4 * SS))
+    elif shape == 'cupcake':
+        poly(d, [(cx - 28, cy - 40), (cx + 28, cy - 40), (cx + 20, cy - 14),
+                 (cx - 20, cy - 14)], accent, dark, 3)
+        for i in range(5):
+            d.line([((cx - 22 + i * 11) * SS, (cy - 38) * SS), ((cx - 15 + i * 9) * SS,
+                   (cy - 16) * SS)], fill=shade(accent, 0.8), width=int(3 * SS))
+        ellipse(d, (cx - 30, cy - 66, cx + 30, cy - 30), light, dark, 3)
+        ellipse(d, (cx - 16, cy - 78, cx + 16, cy - 46), light, dark, 2)
+        ellipse(d, (cx - 7, cy - 90, cx + 7, cy - 76), main, dark, 2)
+    elif shape == 'icecream':
+        poly(d, [(cx - 20, cy - 46), (cx + 20, cy - 46), (cx, cy - 10)], (226, 178, 116),
+             shade((226, 178, 116), 0.7), 3)
+        for i in range(3):
+            d.line([((cx - 14 + i * 8) * SS, (cy - 42) * SS), ((cx + 2 - i * 4) * SS,
+                   (cy - 20) * SS)], fill=(198, 148, 92), width=int(2 * SS))
+        ellipse(d, (cx - 24, cy - 76, cx + 24, cy - 40), main, dark, 3)
+        ellipse(d, (cx - 16, cy - 92, cx + 12, cy - 62), accent, dark, 2)
+        ellipse(d, (cx - 2, cy - 104, cx + 10, cy - 90), (232, 70, 90), None)
+    elif shape == 'candycane':
+        d.arc([(cx - 26) * SS, (cy - 92) * SS, (cx + 26) * SS, (cy - 40) * SS],
+              180, 350, fill=(250, 246, 244), width=int(13 * SS))
+        d.line([(cx + 26, cy - 66), (cx + 26, cy - 24)], fill=(250, 246, 244),
+               width=int(13 * SS))
+        for i in range(5):
+            yy = cy - 88 + i * 14
+            d.line([((cx - 22 + i * 2) * SS, yy * SS), ((cx + 22 - i * 2) * SS,
+                   (yy + 7) * SS)], fill=main, width=int(6 * SS))
+        d.line([(cx + 26, cy - 24), (cx + 26, cy - 18)], fill=dark, width=int(13 * SS))
+    elif shape == 'gumdrop':
+        d.chord([(cx - 32) * SS, (cy - 82) * SS, (cx + 32) * SS, (cy - 18) * SS],
+                180, 360, fill=main, outline=dark, width=int(3 * SS))
+        rrect(d, (cx - 32, cy - 52, cx + 32, cy - 18), 10, main, dark, 3)
+        for i in range(8):
+            ang = i * 2 * math.pi / 8
+            px = cx + math.cos(ang) * 16
+            py = cy - 50 + math.sin(ang) * 12
+            d.point(((px - 1) * SS, (py - 1) * SS), fill=(255, 255, 255))
+            ellipse(d, (px - 2, py - 2, px + 2, py + 2), (255, 255, 255), None)
+        ellipse(d, (cx - 18, cy - 74, cx - 6, cy - 62), (255, 255, 255, 160), None)
     else:  # cherry
         d.line([(cx, cy - 26), (cx - 8, cy - 62)], fill=shade(main, 0.7), width=int(4 * SS))
         d.line([(cx - 8, cy - 62), (cx + 16, cy - 74)], fill=shade(main, 0.7), width=int(4 * SS))
@@ -295,7 +367,10 @@ def hat_scheme(i):
 
 # ── eyes: 56 styles ─────────────────────────────────────────────────────
 EYE_KINDS = ['round', 'big', 'almond', 'sleepy', 'angry', 'cat', 'star', 'heart',
-             'spiral', 'wink', 'happy', 'glow']
+             'spiral', 'wink', 'happy', 'glow', 'sparkle', 'candy']
+
+# candy eyes appended with their own ids for the same reason as NEW_HATS
+NEW_EYES = [('sparkle', 9001), ('sparkle', 9002), ('candy', 9003), ('candy', 9004)]
 
 
 def draw_eyes(kind, iris, accent, w=130, h=130, cx=80.0, cy=55.0):
@@ -351,6 +426,16 @@ def draw_eyes(kind, iris, accent, w=130, h=130, cx=80.0, cy=55.0):
         elif kind == 'happy':
             d.arc([(ex - 14) * SS, (ey - 6) * SS, (ex + 14) * SS, (ey + 16) * SS],
                   190, 350, fill=dark, width=int(5 * SS))
+        elif kind == 'sparkle':
+            poly(d, star_pts(ex, ey, 16, 6), (255, 255, 255), dark, 2)
+            poly(d, star_pts(ex, ey, 9, 3.5), accent, None)
+            ellipse(d, (ex + 7, ey - 11, ex + 11, ey - 7), (255, 255, 255), None)
+        elif kind == 'candy':
+            ellipse(d, (ex - 13, ey - 13, ex + 13, ey + 13), (255, 255, 255), dark, 3)
+            for rr, col in ((9, accent), (5, iris), (2, None)):
+                d.arc([(ex - rr) * SS, (ey - rr) * SS, (ex + rr) * SS, (ey + rr) * SS],
+                      30, 330, fill=accent if col is None else col, width=int(3 * SS))
+            ellipse(d, (ex - 9, ey - 11, ex - 3, ey - 5), (255, 255, 255), None)
         else:  # glow
             ellipse(d, (ex - 14, ey - 14, ex + 14, ey + 14), accent, dark, 2)
             ellipse(d, (ex - 6, ey - 6, ex + 6, ey + 6), (255, 255, 255), None)
@@ -361,7 +446,10 @@ def draw_eyes(kind, iris, accent, w=130, h=130, cx=80.0, cy=55.0):
 MOUTH_KINDS = ['smile', 'grin', 'open', 'laugh', 'tongue', 'fangs', 'kiss', 'sad',
                'surprised', 'cat', 'wavy', 'teeth', 'drool', 'mustache', 'whistle',
                'tiny', 'bigopen', 'tongueside', 'squiggle', 'vampire', 'crumbs',
-               'bubble', 'grinteeth', 'smirk', 'lips']
+               'bubble', 'grinteeth', 'smirk', 'lips', 'lolli', 'gummy']
+
+# candy mouths appended with their own ids for the same reason as NEW_HATS
+NEW_MOUTHS = [('lolli', 9001), ('gummy', 9002)]
 
 
 def arc(d, box, start, end, fill, width=4):
@@ -471,6 +559,19 @@ def draw_mouth(kind, w=130, h=130, cx=84.0, cy=88.0):
                fill=(196, 202, 214), width=int(3 * SS))
     elif kind == 'smirk':
         arc(d, (cx - 22, cy - 14, cx + 20, cy + 16), 15, 110, lip, 6)
+    elif kind == 'lolli':
+        # mouth around a candy ball on a stick
+        d.line([(cx + 6, cy + 26), (cx + 6, cy - 4)], fill=(246, 238, 226), width=int(5 * SS))
+        ellipse(d, (cx - 14, cy - 18, cx + 26, cy + 18), (255, 150, 196), ink, 3)
+        for rr, col in ((12, (255, 255, 255)), (6, (255, 96, 150))):
+            d.arc([(cx + 6 - rr) * SS, (cy - rr) * SS, (cx + 6 + rr) * SS, (cy + rr) * SS],
+                  40, 320, fill=col, width=int(3 * SS))
+        ellipse(d, (cx - 22, cy - 4, cx + 2, cy + 14), (255, 142, 162), ink, 3)
+    elif kind == 'gummy':
+        open_mouth(d, (cx - 24, cy - 18, cx + 24, cy + 22), ink, white, tongue, 0, 0.35)
+        for i in range(5):
+            ellipse(d, (cx - 18 + i * 9 - 4, cy - 12, cx - 18 + i * 9 + 4, cy - 2),
+                    (255, 255, 255), None)
     else:  # lips
         ellipse(d, (cx - 18, cy - 6, cx + 18, cy + 20), lip, ink, 4)
         d.line([(cx - 18) * SS, (cy + 7) * SS, (cx + 18) * SS, (cy + 7) * SS],
@@ -481,7 +582,10 @@ def draw_mouth(kind, w=130, h=130, cx=84.0, cy=88.0):
 # ── glasses: 17 styles ──────────────────────────────────────────────────
 GLASS_KINDS = ['round', 'square', 'sunglasses', 'heart', 'star', '3d', 'monocle',
                'visor', 'pixel', 'cateye', 'aviator', 'sport', 'party', 'gem',
-               'laser', 'tech', 'flower']
+               'laser', 'tech', 'flower', 'lollipop', 'gummy', 'sprinkle']
+
+# candy glasses appended with their own ids for the same reason as NEW_HATS
+NEW_GLASSES = [('lollipop', 9001), ('gummy', 9002), ('sprinkle', 9003)]
 
 
 def draw_glasses(kind, frame_col, lens_col, w=130, h=130, cx=80.0, cy=55.0):
@@ -535,6 +639,28 @@ def draw_glasses(kind, frame_col, lens_col, w=130, h=130, cx=80.0, cy=55.0):
             for i in range(3):
                 d.line([(ex - 12 + i * 9, cy - 8), (ex - 12 + i * 9, cy + 8)],
                        fill=shade(frame_col, 1.5), width=int(2 * SS))
+        elif kind == 'lollipop':
+            for rr, col in ((15, lens_col), (9, frame_col), (4, (255, 255, 255))):
+                ellipse(d, (ex - rr, cy - rr, ex + rr, cy + rr), col if rr != 15 else None,
+                        frame_col if rr == 15 else None, 4)
+                if rr == 15:
+                    for r2 in (15, 10, 5):
+                        d.arc([(ex - r2) * SS, (cy - r2) * SS, (ex + r2) * SS,
+                               (cy + r2) * SS], 20, 320, fill=frame_col, width=int(4 * SS))
+        elif kind == 'gummy':
+            rrect(d, (ex - 16, cy - 14, ex + 16, cy + 12), 10, lens_col, frame_col, 4)
+            for i in range(3):
+                ellipse(d, (ex - 12, cy + 10 + i * 2, ex - 12 + 6 + i * 4, cy + 12 + i * 2),
+                        lens_col, None)
+            d.line([(ex - 10, cy - 8), (ex - 2, cy - 6)], fill=(255, 255, 255),
+                   width=int(3 * SS))
+        elif kind == 'sprinkle':
+            rrect(d, (ex - 16, cy - 11, ex + 16, cy + 11), 4, lens_col, frame_col, 4)
+            cols = [(255, 92, 108), (255, 214, 90), (110, 208, 150), (120, 150, 240)]
+            for i in range(4):
+                px = ex - 11 + i * 7
+                d.line([(px * SS, (cy - 6) * SS), ((px + 4) * SS, (cy + 2) * SS)],
+                       fill=cols[i], width=int(3 * SS))
         else:  # flower
             ellipse(d, (ex - 14, cy - 14, ex + 14, cy + 14), lens_col, frame_col, 4)
             for i in range(5):
@@ -819,13 +945,26 @@ def _pack(items, name, max_w=2048, pad=4):
         atlas.paste(img, (px_, py_), img)
         f = {'0': name, '1': px_, '2': py_, '3': img.width, '4': img.height}
         if it.get('head') is not None:
+            # Accessory frames: (5, 6) is the pixel offset the client subtracts
+            # to put the head anchor at the worm's head, and (7, 8) is the box
+            # that gets scaled to one head. Sprites are cropped before packing,
+            # so the offset is the anchor inside the cropped image (using the
+            # uncropped cell half-size instead pushed every accessory left and
+            # down by the crop margin). The box is the sprite itself times a
+            # per-type zoom, so the art fills the head instead of floating at
+            # the middle of an empty 130px cell.
             hx, hy = it['head']
             hx -= off[0]
             hy -= off[1]
-            f['5'] = round(REF * 0.5 + img.width * 0.5 - hx, 2)
-            f['6'] = round(REF * 0.5 + img.height * 0.5 - hy, 2)
-            f['7'] = int(REF)
-            f['8'] = int(REF)
+            box = (max(img.width, img.height) if it.get('fit') else REF) * it.get('zoom', 1.0)
+            f['5'] = round(hx, 2)
+            f['6'] = round(
+                (REF * 0.5 + img.height * 0.5 - hy) * (box / REF)
+                - it.get('lift', 0.0) * box,
+                2,
+            )
+            f['7'] = int(round(box))
+            f['8'] = int(round(box))
         if it.get('ref') is not None:
             f['7'] = it['ref']
             f['8'] = it['ref']
@@ -851,52 +990,87 @@ def build_skins():
 
 
 def build_hats():
-    items, order = [], []
+    items, order, new = [], [], []
     i = 0
     for shape in HAT_SHAPES:
+        if shape in dict(NEW_HATS):
+            continue
         for k in range(20):
             main = HUES[(HAT_SHAPES.index(shape) * 3 + k * 7) % len(HUES)]
             accent = ACCENTS[(HAT_SHAPES.index(shape) + k * 5) % len(ACCENTS)]
             nm = 'wdh_%d' % i
-            items.append({'name': nm, 'img': draw_hat(shape, main, accent), 'head': (65, 120)})
+            items.append({'name': nm, 'img': draw_hat(shape, main, accent), 'head': (65, 120), 'fit': True, 'zoom': 1.15, 'lift': 0.12})
             order.append(nm)
             i += 1
-    return items, order
+    seen = {}
+    for kind, nid in NEW_HATS:
+        j = seen.get(kind, 0)
+        seen[kind] = j + 1
+        main = HUES[(j * 6 + len(kind)) % len(HUES)]
+        accent = ACCENTS[(j * 3 + 2) % len(ACCENTS)]
+        nm = 'wdh_%d' % i
+        items.append({'name': nm, 'img': draw_hat(kind, main, accent), 'head': (65, 120), 'fit': True, 'zoom': 1.15, 'lift': 0.12})
+        order.append(nm)
+        new.append({'id': nid, 'sprite': nm})
+        i += 1
+    return items, order, new
 
 
 def build_eyes():
-    items, order = [], []
+    items, order, new = [], [], []
     i = 0
     iris_colors = [(38, 34, 46), (92, 60, 40), (60, 110, 200), (60, 160, 120), (150, 90, 200)]
     for kind in EYE_KINDS:
+        if kind in dict(NEW_EYES):
+            continue
         for ic in iris_colors:
             nm = 'wde_%d' % i
             accent = ACCENTS[i % len(ACCENTS)]
             items.append({'name': nm, 'img': draw_eyes(kind, ic, accent), 'head': (65, 65)})
             order.append(nm)
             i += 1
-    return items, order[:56]
+    for kind, nid in NEW_EYES:
+        nm = 'wde_%d' % i
+        accent = ACCENTS[(i * 3) % len(ACCENTS)]
+        items.append({'name': nm, 'img': draw_eyes(kind, (60, 110, 200), accent), 'head': (65, 65)})
+        order.append(nm)
+        new.append({'id': nid, 'sprite': nm})
+        i += 1
+    return items, order, new
 
 
 def build_mouths():
-    items, order = [], []
+    items, order, new = [], [], []
     for i, kind in enumerate(MOUTH_KINDS):
         nm = 'wdm_%d' % i
         items.append({'name': nm, 'img': draw_mouth(kind), 'head': (65, 65)})
         order.append(nm)
-    return items, order
+    for kind, nid in NEW_MOUTHS:
+        nm = 'wdm_%d' % len(order)
+        items.append({'name': nm, 'img': draw_mouth(kind), 'head': (65, 65)})
+        order.append(nm)
+        new.append({'id': nid, 'sprite': nm})
+    return items, order, new
 
 
 def build_glasses():
-    items, order = [], []
+    items, order, new = [], [], []
     cols = [(40, 40, 48), (240, 200, 90), (250, 120, 160), (110, 200, 240), (150, 110, 220)]
     lens = [(150, 220, 250, 150), (255, 240, 200, 150), (255, 210, 230, 150), (40, 44, 60, 220)]
     for i, kind in enumerate(GLASS_KINDS):
+        if kind in dict(NEW_GLASSES):
+            continue
         nm = 'wdg_%d' % i
         img = draw_glasses(kind, cols[i % len(cols)], lens[i % len(lens)])
         items.append({'name': nm, 'img': img, 'head': (65, 65)})
         order.append(nm)
-    return items, order
+    for kind, nid in NEW_GLASSES:
+        nm = 'wdg_%d' % len(order)
+        img = draw_glasses(kind, cols[len(order) % len(cols)], lens[len(order) % len(lens)])
+        items.append({'name': nm, 'img': img, 'head': (65, 65)})
+        order.append(nm)
+        new.append({'id': nid, 'sprite': nm})
+    return items, order, new
 
 
 FOOD_COLORS = {
@@ -938,10 +1112,10 @@ def main():
     meta = {'atlases': {}, 'frames': {}, 'orders': {}}
 
     skins_items, skin_variants = build_skins()
-    hats_items, hat_order = build_hats()
-    eyes_items, eye_order = build_eyes()
-    mouths_items, mouth_order = build_mouths()
-    glasses_items, glass_order = build_glasses()
+    hats_items, hat_order, new_hats = build_hats()
+    eyes_items, eye_order, new_eyes = build_eyes()
+    mouths_items, mouth_order, new_mouths = build_mouths()
+    glasses_items, glass_order, new_glasses = build_glasses()
     food_items, food_order = build_food()
 
     for name, items, fname, maxw, chunk in [
@@ -965,6 +1139,9 @@ def main():
                                                            len(frames), os.path.getsize(path) / 1024))
 
     meta['skinVariants'] = skin_variants
+    meta['newAccessories'] = {
+        'hats': new_hats, 'eyes': new_eyes, 'mouths': new_mouths, 'glasses': new_glasses,
+    }
     meta['orders'] = {
         'hats': hat_order, 'eyes': eye_order, 'mouths': mouth_order,
         'glasses': glass_order, 'food': food_order,

@@ -7,3 +7,7 @@ server/db/
 
 # Local database dumps/backups
 *.dump
+
+# Python bytecode from the art tools
+__pycache__/
+*.pyc

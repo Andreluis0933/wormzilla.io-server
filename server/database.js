@@ -474,6 +474,77 @@ function safeJson(str, def) {
   try { return JSON.parse(str); } catch { return def; }
 }
 
+// The client compares owned ids against numbers (`Kn(id, type)` does
+// `this.M[type].includes(id)` with an int from the registry), so an owned list
+// stored/returned as strings never matches and every skin/accessory shows up
+// as locked. Normalise on the way out.
+function ownedIds(str, def = []) {
+  const arr = safeJson(str, def);
+  return Array.isArray(arr)
+    ? arr.map(v => parseInt(v, 10)).filter(Number.isFinite)
+    : def;
+}
+
+// Equipped-item columns, keyed by the same type string the client sends.
+const PROPERTY_COLUMNS = {
+  skin: 'skin_id',
+  skins: 'skin_id',
+  eye: 'eyes_id',
+  eyes: 'eyes_id',
+  mouth: 'mouth_id',
+  mouths: 'mouth_id',
+  glasses: 'glasses_id',
+  glasse: 'glasses_id',
+  hat: 'hat_id',
+  hats: 'hat_id',
+};
+
+function setProperty(userId, type, itemId) {
+  const column = PROPERTY_COLUMNS[String(type || '').toLowerCase()];
+  if (!column) return false;
+  run(`UPDATE users SET ${column}=? WHERE user_id=?`, [itemId, userId]);
+  return true;
+}
+
+const OWNED_COLUMNS = {
+  skin: 'owned_skins',
+  hat: 'owned_hats',
+  eye: 'owned_eyes',
+  mouth: 'owned_mouths',
+  glasses: 'owned_glasses',
+  glasse: 'owned_glasses',
+};
+
+/** Adds an id to a user's owned list (free items are granted on equip). */
+function grantOwned(userId, type, itemId) {
+  const column = OWNED_COLUMNS[String(type || '').toLowerCase()];
+  if (!column) return false;
+  const row = queryOne(`SELECT ${column} AS owned FROM users WHERE user_id=?`, [userId]);
+  if (!row) return false;
+  const owned = ownedIds(row.owned, []);
+  if (owned.includes(itemId)) return true;
+  owned.push(itemId);
+  run(`UPDATE users SET ${column}=? WHERE user_id=?`, [JSON.stringify(owned), userId]);
+  return true;
+}
+
+// Drop owned skins that no longer exist in the shipped catalogue (the id space
+// changed when Worm Doce replaced the upstream catalogue) and keep the
+// equipped skin valid. Idempotent: runs on every boot.
+function normalizeSkinCatalog(validIds, fallback = 1) {
+  const valid = new Set(validIds);
+  const rows = queryAll('SELECT user_id, skin_id, owned_skins FROM users');
+  for (const row of rows) {
+    const owned = ownedIds(row.owned_skins, []).filter(id => valid.has(id));
+    let skin = valid.has(row.skin_id) ? row.skin_id : (owned[0] || fallback);
+    if (!owned.includes(skin)) owned.push(skin);
+    if (row.skin_id !== skin || String(row.owned_skins) !== JSON.stringify(owned)) {
+      run('UPDATE users SET skin_id=?, owned_skins=? WHERE user_id=?',
+        [skin, JSON.stringify(owned), row.user_id]);
+    }
+  }
+}
+
 function formatUserResponse(user, servers = []) {
   const now = new Date();
   const vipState = getEffectiveVipState(user);
@@ -508,11 +579,11 @@ function formatUserResponse(user, servers = []) {
     isConsentGiven: true,
     texp: user.texp,
     servers,
-    skins: safeJson(user.owned_skins, ['1']),
-    hats: safeJson(user.owned_hats, []),
-    eyes: safeJson(user.owned_eyes, []),
-    mouths: safeJson(user.owned_mouths, []),
-    glasses: safeJson(user.owned_glasses, []),
+    skins: ownedIds(user.owned_skins, [1]),
+    hats: ownedIds(user.owned_hats, []),
+    eyes: ownedIds(user.owned_eyes, []),
+    mouths: ownedIds(user.owned_mouths, []),
+    glasses: ownedIds(user.owned_glasses, []),
   };
 }
 
@@ -541,4 +612,9 @@ module.exports = {
   getEffectiveVipState,
   hasCodePermanentVip,
   safeJson,
+  ownedIds,
+  grantOwned,
+  OWNED_COLUMNS,
+  setProperty,
+  normalizeSkinCatalog,
 };

@@ -11,8 +11,12 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
   Seção 11). Por isso `WORLD_HALF` é 120 (não 500): com raio 500 a arena ficava
   dezenas de telas de distância e a densidade de comida em tela era ~zero.
 - A borda desenhada pelo cliente é `circle(0, 0, lh)` com `lh = WORLD_HALF`
-  enviado no init. O servidor mantém a cabeça dentro dela (empurra para dentro
-  em `checkWormCollisions`); matar na borda derruba a conexão com NET-000.
+  enviado no init. Matar na borda derruba a conexão com NET-000, então o
+  servidor empurra a cabeça para dentro (`clampToArena`), tanto no movimento
+  (`updatePlayerMovement`, antes de inserir o segmento) quanto em
+  `checkWormCollisions`. O limite usa `WALL_MARGIN_MULT = 1.65`: o cliente
+  desenha o corpo bem mais grosso que `getRadius()`, e parar em
+  `WORLD_HALF - getRadius()` deixava o sprite atravessando o anel.
 - Posições de comida/ability vão no pacote apenas como id empacotado:
   `x = ((id & 0xFFFF) / 32768 - 1) * (1.02 * lh)` (ver `packPosToId`).
 
@@ -28,6 +32,27 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
   `images/wd/atlas.webp` e o slot `"0"` aponta para ele.
 - Ao gerar arte nova: `gen_art.py` → `merge_atlas.py` → `build_registry.py`
   (`--food-ref` controla o tamanho do doce; 78 = doces pequenos).
+- Acessórios (chapéus/olhos/boca/óculos) usam `5`,`6` = offset em pixels do
+  "ponto da cabeça" dentro do sprite **recortado**, e `7`,`8` = caixa que o
+  cliente escala para uma cabeça. Como o packer recorta o sprite, o offset tem
+  de ser a âncora no recorte (a meia-célula antiga empurrava tudo para a
+  esquerda/baixo) e a caixa é `max(w,h) * zoom` do próprio sprite — com a
+  célula vazia de 130px o chapéu saía com ~58% do tamanho da cabeça.
+
+## Loja e skins
+
+- Ids de skin no banco precisam ser **números**: `Kn(id, type)` no cliente
+  compara com `includes()` e string nunca casa — era por isso que tudo
+  aparecia bloqueado. `db.ownedIds()` normaliza na saída.
+- O bundle não tem endpoint de equipar: `Pa(id, type)` só troca o sprite em
+  memória e o próximo login reaplica o que está no banco. Quem fecha o ciclo é
+  `POST /api/select-property/:token?id=&type=` (server) + `js/wormdoce-store.js`
+  (observa `#wzsSkinMeta`/`#wzsAccMeta`, chama o endpoint e reativa o botão
+  "Select", que o bundle deixa sempre escondido).
+- Preço/disponibilidade vêm de `server/catalog.js`, que lê o **mesmo** registro
+  que o cliente baixa (`media/registry.wormzilla`) — sem tabela duplicada.
+- `db.normalizeSkinCatalog()` roda no boot e descarta skins que não existem no
+  catálogo atual (o id space mudou quando o Worm Doce substituiu o original).
 
 ## Protocolo (Seção 11 = dados do meu jogador)
 
@@ -38,7 +63,9 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
 ## Teste local
 
 - `cd server && PORT=12001 node server.js`; harness Playwright em `/tmp/harness`
-  (token de teste em `wtr_config`, `{"1r":238,"1ak":<token>}`).
+  (token de teste em `wtr_config`, `{"1r":238,"1ak":<token>}` — o `1r` é só
+  cache local, quem manda na skin é o `skin_id` do login).
+- Testes: `node --test server/collision.test.js server/catalog.test.js`.
 - FPS no sandbox é ~10 (SwiftShader), não é indicativo de produção.
 - **`index.html` é lido uma vez no boot** (`INDEX_TEMPLATE` em `server/server.js`):
   depois de editar o HTML é preciso reiniciar o `node server.js`; `style.css` e

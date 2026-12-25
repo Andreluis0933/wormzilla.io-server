@@ -12,6 +12,27 @@ function dist2(ax, ay, bx, by) {
 
 // ─── Wall collision ────────────────────────────────────────────────────────
 
+/** Largest distance from the arena centre a worm head may sit. */
+function wallLimit(player) {
+  return cfg.WORLD_HALF - player.getRadius() * cfg.WALL_MARGIN_MULT - cfg.WALL_RING_HALF;
+}
+
+/**
+ * Keeps the head inside the drawn arena circle. Radial component is dropped,
+ * so the worm slides along the wall instead of sticking to it.
+ */
+function clampToArena(player) {
+  const limit = wallLimit(player);
+  const dist = Math.hypot(player.headX, player.headY);
+  if (dist > limit && dist > 0) {
+    const k = limit / dist;
+    player.headX *= k;
+    player.headY *= k;
+    return true;
+  }
+  return false;
+}
+
 function checkWall(player) {
   const d2 = player.headX * player.headX + player.headY * player.headY;
   return d2 > cfg.WORLD_HALF * cfg.WORLD_HALF;
@@ -129,16 +150,11 @@ function checkWormCollisions(world) {
     const A = players[i];
     if (A.dead) continue;
 
-    // Arena border: the head is pushed back inside instead of killing the
-    // worm (the client only draws a hard circle and expects the server to keep
-    // worms inside it -- bouncing off is the behaviour players know).
-    const dist = Math.sqrt(A.headX * A.headX + A.headY * A.headY);
-    const limit = cfg.WORLD_HALF - A.getRadius();
-    if (dist > limit) {
-      const k = limit / dist;
-      A.headX *= k;
-      A.headY *= k;
-    }
+    // Arena border: the head is clamped to the drawn circle (see
+    // clampToArena) so the sprite never pokes through the ring the player
+    // sees. Applied again here as a safety net for anything that moves a
+    // head outside the arena between movement ticks.
+    clampToArena(A);
 
     for (let j = 0; j < players.length; j++) {
       if (i === j) continue;
@@ -181,4 +197,7 @@ function checkWormCollisions(world) {
   return kills;
 }
 
-module.exports = { checkWall, checkFoodCollision, checkAbilityCollision, checkWormCollisions };
+module.exports = {
+  checkWall, checkFoodCollision, checkAbilityCollision, checkWormCollisions,
+  clampToArena, wallLimit,
+};

@@ -4,7 +4,7 @@ const WebSocket = require('ws');
 const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
 const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId } = require('./worldState');
-const { checkFoodCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
+const { checkFoodCollision, checkAbilityCollision, checkWormCollisions, clampToArena } = require('./collision');
 const db = require('./database');
 
 // ─── Global instances ──────────────────────────────────────────────────────
@@ -316,6 +316,10 @@ function updatePlayerMovement(player) {
   // Move head
   player.headX += Math.cos(player.angle) * player.speed;
   player.headY += Math.sin(player.angle) * player.speed;
+
+  // Keep the head inside the drawn arena before the new segment is added, so
+  // the body never trails through the wall either.
+  clampToArena(player);
 
   // Update segments
   const targetCount = calcSegmentCount(player.kb);

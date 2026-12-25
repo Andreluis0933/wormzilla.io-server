@@ -9,6 +9,7 @@ const { v4: uuidv4 } = require('uuid');
 
 const cfg = require('./config');
 const db = require('./database');
+const catalog = require('./catalog');
 const { encodeResponse } = require('./protocol');
 const { verifyGoogleJWT, verifyTurnstile, validateUsername,
         googleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } = require('./auth');
@@ -724,12 +725,14 @@ app.post('/api/buy-property/:token', upload.none(), (req, res) => {
       return res.status(400).send('Unknown item');
     }
 
-    // Simplified: allow purchase if coins >= price
-    // In production, look up price from registry
-    const price = 0; // TODO: parse from registry
+    // Price and availability come from the registry the client itself uses,
+    // so the two sides can never disagree about what an item costs.
+    const info = catalog.itemInfo(itemType === 'skin' ? 'skins' : `${itemType}s`, itemId);
+    if (!info) return res.status(400).send('Unknown item');
+    const price = info.price;
 
-    const owned = db.safeJson(user[ownedKey] || '[]', []);
-    if (!owned.includes(String(itemId))) owned.push(String(itemId));
+    const owned = db.ownedIds(user[ownedKey], []);
+    if (!owned.includes(itemId)) owned.push(itemId);
 
     db.run(`UPDATE users SET ${ownedKey}=?, coins=coins-? WHERE user_id=? AND coins>=?`,
       [JSON.stringify(owned), price, user.user_id, price]);
@@ -737,6 +740,47 @@ app.post('/api/buy-property/:token', upload.none(), (req, res) => {
     res.status(200).send('ok');
   } catch (err) {
     console.error('[/api/buy-property]', err);
+    res.status(500).send('Internal error');
+  }
+});
+
+// ─── POST /api/select-property/:token ─────────────────────────────────────
+//
+// The client's store only ever equipped items in memory: `Pa(id, type)` set
+// the local choice, the sprite updated, and nothing was sent anywhere, so the
+// next page load (or the server's own login payload) reset the worm to the
+// skin stored in the DB. There was no endpoint to write that choice, so this
+// one closes the loop: the store calls it whenever the previewed item changes.
+//
+// Free catalogue items (registry kind 0) are equipable by everyone; anything
+// else has to be owned already.
+
+app.post('/api/select-property/:token', upload.none(), (req, res) => {
+  try {
+    const user = db.findByToken(req.params.token);
+    if (!user) return res.json({ code: 401 });
+
+    const itemId = parseInt(req.query.id ?? req.body.id, 10);
+    const rawType = String(req.query.type ?? req.body.type ?? '').toLowerCase();
+    const itemType = rawType.endsWith('s') ? rawType.slice(0, -1) : rawType;
+
+    const info = catalog.itemInfo(itemType === 'skin' ? 'skins' : `${itemType}s`, itemId);
+    if (!info) return res.json({ code: 400 });
+
+    if (info.kind !== 0) {
+      const ownedKey = db.OWNED_COLUMNS[itemType];
+      if (!ownedKey) return res.json({ code: 400 });
+      if (!db.ownedIds(user[ownedKey], []).includes(itemId)) {
+        return res.json({ code: 403 });
+      }
+    }
+
+    db.setProperty(user.user_id, itemType, itemId);
+    if (info.kind === 0) db.grantOwned(user.user_id, itemType, itemId);
+    const fresh = db.findByUserId(user.user_id) || user;
+    res.json({ code: 200, data: db.formatUserResponse(fresh), id: itemId, type: itemType });
+  } catch (err) {
+    console.error('[/api/select-property]', err);
     res.status(500).send('Internal error');
   }
 });
@@ -764,6 +808,10 @@ async function startServer() {
 
   await db.init();
   console.log('[DB] Database initialized');
+
+  // The shipped skin catalogue replaced the upstream one (different id space),
+  // so any skin a stored profile owns or wears may no longer exist.
+  db.normalizeSkinCatalog(catalog.skinIds());
 
   // WebSocket shares the HTTP server/port so the game works behind a single
   // exposed port (Render terminates TLS and routes wss:// to this server).
