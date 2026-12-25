@@ -58,6 +58,15 @@ function consumeSession(token) {
   return session;
 }
 
+function authenticateJoin(token) {
+  const session = consumeSession(token);
+  if (!session) return null;
+
+  const user = db.findByToken(token);
+  if (!user || user.is_banned || user.user_id !== session.userId) return null;
+  return user;
+}
+
 // ─── Server info ───────────────────────────────────────────────────────────
 
 function getPlayerCount() {
@@ -170,11 +179,10 @@ function handleJoin(ws, reader) {
   const glasses_id = reader.readInt16();
   const zoom       = reader.readUint16();
   const custom_color = reader.readUint32();
-  const role       = reader.readUint8();
+  reader.readUint8();
 
-  // The client sends its session token (D["1ak"]) as the string field in the
-  // join packet -- NOT a display name.  Look it up in the DB to get the real
-  // username.  Fall back to 'Guest' only if the token is unknown or absent.
+  // The client sends its account token in the join packet. A matching,
+  // single-use session must have been created by /api/start_game first.
   let tokenStr = '';
   while (reader.bytesLeft >= 2) {
     tokenStr += String.fromCharCode(reader.readUint16());
@@ -182,25 +190,24 @@ function handleJoin(ws, reader) {
   }
   tokenStr = tokenStr.trim();
 
-  let username = 'Guest';
-  let userId = null;
-  let resolvedRole = role;
-  if (tokenStr) {
-    try {
-      const user = db.findByToken(tokenStr);
-      if (user && !user.is_banned) {
-        username = user.username || 'Guest';
-        userId   = user.user_id;
-        resolvedRole = db.getEffectiveVipState(user).role;
-      }
-    } catch {}
+  let user;
+  try {
+    user = authenticateJoin(tokenStr);
+  } catch (err) {
+    console.error('[WS] join authentication error:', err.message);
+    ws.close(1011, 'Authentication error');
+    return;
+  }
+  if (!user) {
+    ws.close(4001, 'Sign-in required');
+    return;
   }
 
   const player = new Player({
-    userId,
-    token: tokenStr || null,
-    username,
-    role: resolvedRole,
+    userId: user.user_id,
+    token: tokenStr,
+    username: user.username || 'Player',
+    role: db.getEffectiveVipState(user).role,
     skin_id, eyes_id, mouth_id, hat_id, glasses_id,
     zoom, custom_color,
     ws,
@@ -231,7 +238,7 @@ function handleJoin(ws, reader) {
     try { p.ws.send(buildInventoryPacket(topPlayers, p)); } catch {}
   }
 
-  console.log(`[Game] Player joined: ${username} (id=${player.id}, total=${world.players.size})`);
+  console.log(`[Game] Player joined: ${player.username} (id=${player.id}, total=${world.players.size})`);
 }
 
 // ─── Player Disconnect ─────────────────────────────────────────────────────
@@ -899,4 +906,4 @@ function buildMinimapPacket() {
   return w.toBuffer();
 }
 
-module.exports = { startGameServer, createSession, consumeSession, getPlayerCount };
+module.exports = { startGameServer, createSession, consumeSession, authenticateJoin, getPlayerCount };
