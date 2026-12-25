@@ -630,9 +630,9 @@ app.get('/api/vip-status/:id', vipStatusRateLimit, (req, res) => {
   const user = db.findByUserId(id);
   if (!user) return res.status(404).json({ code: 404, a: 'Player not found.' });
 
-  // Same rule formatUserResponse() uses for "premium": vip_expires in the
-  // future means active. Stored values are ISO strings; guard against junk.
-  const expiresAt = user.vip_expires ? new Date(user.vip_expires) : null;
+  // Read-only effective VIP state, including code-only permanent grants.
+  const vipState = db.getEffectiveVipState(user);
+  const expiresAt = vipState.vip_expires ? new Date(vipState.vip_expires) : null;
   const hasExpiry = !!expiresAt && !Number.isNaN(expiresAt.getTime());
 
   return res.json({
