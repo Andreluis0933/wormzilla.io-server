@@ -8,13 +8,13 @@ module.exports = {
   // World
   // Client default: lh=500, ef=4000 (SCALE_THRESHOLD), Og=7000 (GROWTH_FACTOR)
   // All game coordinates must be in [-500, 500] range to match client.
-  WORLD_SIZE: 1000,
-  WORLD_HALF: 500,
+  WORLD_SIZE: 240,
+  WORLD_HALF: 120,
   MAX_PLAYERS: 320,
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
   
   // Food
-  FOOD_COUNT_MAX: 5000,
+  FOOD_COUNT_MAX: parseInt(process.env.FOOD_COUNT_MAX || '6000', 10),
   // NOTE: must match the client's actual portionDict food-id range, decoded
   // from media/registry.wormzilla -- the real registry only defines food
   // texture ids 0-33 (34 entries: "food_0".."food_33"). Ability orb textures
@@ -27,7 +27,7 @@ module.exports = {
   // "Cannot read properties of undefined (reading 'Ja')" the next render
   // frame (T.ol.De.prototype.rc reading that undefined value's .Ja field).
   FOOD_TYPES: 34,
-  FOOD_VALUE: 0.005,
+  FOOD_VALUE: 0.02,
   
   // Ability
   ABILITY_COUNT_MAX: 50,

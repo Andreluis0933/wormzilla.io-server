@@ -23,7 +23,7 @@ function randRange(min, max) { return min + Math.random() * (max - min); }
 function randomWorldPos() {
   // Random point inside circle of radius WORLD_HALF
   const angle = Math.random() * 2 * Math.PI;
-  const r = Math.sqrt(Math.random()) * (cfg.WORLD_HALF - 100);
+  const r = Math.sqrt(Math.random()) * (cfg.WORLD_HALF * 0.92);
   return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
 }
 

@@ -66,9 +66,10 @@ function checkFoodCollision(player, world) {
     food.eaterPlayerId = player.id;
     world.eatenFood.push(food);
     // Grow player
+    // Each candy is worth ~1 HUD point (score = kb * 50), body food more.
     const value = food.isBodyFood
-      ? Math.max(0.002, food.sizeTier * 0.008)
-      : (Math.floor(Math.random() * 5) + 5000) / 50; // random 1-5 score (kb unit)
+      ? Math.max(0.04, food.sizeTier * 0.08)
+      : cfg.FOOD_VALUE;
     player.kb += value;
   }
   return eaten.length;
@@ -128,11 +129,15 @@ function checkWormCollisions(world) {
     const A = players[i];
     if (A.dead) continue;
 
-    // Wall check
-    if (checkWall(A)) {
-      kills.push({ victim: A, killer: null, headshot: false });
-      A.dead = true;
-      continue;
+    // Arena border: the head is pushed back inside instead of killing the
+    // worm (the client only draws a hard circle and expects the server to keep
+    // worms inside it -- bouncing off is the behaviour players know).
+    const dist = Math.sqrt(A.headX * A.headX + A.headY * A.headY);
+    const limit = cfg.WORLD_HALF - A.getRadius();
+    if (dist > limit) {
+      const k = limit / dist;
+      A.headX *= k;
+      A.headY *= k;
     }
 
     for (let j = 0; j < players.length; j++) {

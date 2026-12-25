@@ -378,15 +378,31 @@ function tickAbilities(player) {
 
 // ─── Broadcast ─────────────────────────────────────────────────────────────
 
+// A joining client cannot use world packets before it finished building its
+// sprite atlases, but world events are cleared every tick -- so events that
+// happen during the warm-up window are buffered per player instead of lost.
+function deferSpawns(player) {
+  if (!player.deferredSpawns) {
+    player.deferredSpawns = { food: new Map(), abilities: new Map(), players: new Map() };
+  }
+  for (const f of world.newFood) player.deferredSpawns.food.set(f.id, f);
+  for (const a of world.newAbilities) player.deferredSpawns.abilities.set(a.id, a);
+  for (const p of world.newPlayers) player.deferredSpawns.players.set(p.id, p);
+}
+
 function broadcastUpdate(dt) {
   const topPlayers = world.getTopPlayers(10);        // scoreboard: by kb
   const hsTop     = world.getTopByHeadshots(10);     // HS panel: by headshots
 
   for (const player of world.players.values()) {
     if (!player.ws || player.ws.readyState !== WebSocket.OPEN) continue;
-    if (player.joinWarmupUntil > Date.now()) continue;
+    if (player.joinWarmupUntil > Date.now()) {
+      deferSpawns(player);
+      continue;
+    }
     try {
-      const packet = buildUpdatePacket(player, topPlayers, hsTop, dt);
+      const packet = buildUpdatePacket(player, topPlayers, hsTop, dt, player.deferredSpawns);
+      player.deferredSpawns = null;
       player.ws.send(packet);
     } catch {}
   }
@@ -484,7 +500,7 @@ function broadcastOnlineCount(topPlayers) {
 
 // ─── OPCODE 1: Game State Update ───────────────────────────────────────────
 
-function buildUpdatePacket(me, topPlayers, hsTop, dt) {
+function buildUpdatePacket(me, topPlayers, hsTop, dt, deferred) {
   const w = new BinaryWriter(8192);
 
   w.writeUint8(1);
@@ -499,7 +515,12 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   // through and share the same id-keyed dictionary -- there is no separate
   // "new abilities" reader, so they must be sent together here, in this order.
   // (See the per-spawn "gb" comment below for the confirmed texture-id ranges.)
-  const newSpawns = [...world.newFood, ...world.newAbilities];
+  // Spawns deferred while this player was in join warm-up (see broadcastUpdate):
+  // the whole starting food field arrives here instead of being dropped.
+  const pendingFood = deferred ? Array.from(deferred.food.values()).filter(f => world.food.has(f.id)) : [];
+  const pendingAbilities = deferred ? Array.from(deferred.abilities.values()) : [];
+  const pendingPlayers = deferred ? Array.from(deferred.players.values()) : [];
+  const newSpawns = [...pendingFood, ...pendingAbilities, ...world.newFood, ...world.newAbilities];
   w.writeVarInt(newSpawns.length);
   for (const s of newSpawns) {
     // NOTE: the client never receives a separate x/y for spawns -- it decodes
@@ -568,8 +589,9 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   // wrong bytes for any tick where an ability orb was picked up.
 
   // Section 4: New players
-  w.writeVarInt(world.newPlayers.length);
-  for (const p of world.newPlayers) {
+  const newPlayerList = [...pendingPlayers, ...world.newPlayers];
+  w.writeVarInt(newPlayerList.length);
+  for (const p of newPlayerList) {
     w.writeInt16(p.id);
     w.writeInt16(p.skin_id);
     w.writeInt16(p.eyes_id);
