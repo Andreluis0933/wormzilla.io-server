@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="0 0 2000 2000">
+  <defs>
+    <linearGradient id="shine" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".92"/>
+      <stop offset=".42" stop-color="#fff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#54264b" stop-opacity=".34"/>
+    </linearGradient>
+    <g id="lollipop">
+      <path d="M33 35 40 59" stroke="#f7e6bf" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="29" cy="27" r="18" fill="currentColor" stroke="#773a45" stroke-width="2"/>
+      <path d="M17 27c2-8 13-13 21-8m-22 15c4 5 13 7 19 3" fill="none" stroke="url(#shine)" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="22" cy="18" r="3" fill="#fff" opacity=".85"/>
+    </g>
+    <g id="wrapped">
+      <path d="m11 22-8-8 2 14-2 13 9-7m42-12 9-8-2 14 2 13-9-7" fill="currentColor" stroke="#754255" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="10" y="19" width="44" height="24" rx="11" fill="currentColor" stroke="#754255" stroke-width="2"/>
+      <path d="M19 23q13-8 25 0m-25 15q12 7 25 0" fill="none" stroke="url(#shine)" stroke-width="4" stroke-linecap="round"/>
+      <path d="m25 20 5 22m8-22 5 22" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
+    </g>
+    <g id="gummy">
+      <circle cx="22" cy="17" r="7" fill="currentColor" stroke="#793b55" stroke-width="2"/>
+      <circle cx="42" cy="17" r="7" fill="currentColor" stroke="#793b55" stroke-width="2"/>
+      <path d="M14 25q0-8 9-8h18q9 0 9 8v15q0 10-10 10H24q-10 0-10-10z" fill="currentColor" stroke="#793b55" stroke-width="2"/>
+      <path d="M19 25q11-7 26 0m-22 21q11 4 19 0" fill="none" stroke="url(#shine)" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="25" cy="31" r="2" fill="#fff" opacity=".8"/>
+    </g>
+    <g id="chocolate">
+      <rect x="10" y="12" width="44" height="42" rx="8" fill="currentColor" stroke="#573228" stroke-width="3"/>
+      <path d="M32 14v38M12 33h40" stroke="#fff" stroke-opacity=".46" stroke-width="3"/>
+      <path d="M14 17q12-6 15 1v12H14zm21 0q12-5 16 2v10H35zM14 37h15v14q-11 1-15-5zm21 0h16v10q-6 6-16 4z" fill="url(#shine)" opacity=".62"/>
+    </g>
+    <g id="cane">
+      <path d="M23 54V26a15 15 0 0 1 30 0v7" fill="none" stroke="#fff2df" stroke-width="12" stroke-linecap="round"/>
+      <path d="M23 54V26a15 15 0 0 1 30 0v7" fill="none" stroke="currentColor" stroke-width="8" stroke-dasharray="8 9" stroke-linecap="round"/>
+      <path d="M18 46v8" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="donut">
+      <path d="M10 33a22 18 0 1 0 44 0 22 18 0 1 0-44 0m14 0a8 6 0 1 0 16 0 8 6 0 1 0-16 0" fill="currentColor" fill-rule="evenodd" stroke="#8c4d35" stroke-width="2"/>
+      <path d="M12 28q9-17 28-11 9 3 13 13-8-8-18-7-15 1-23 5" fill="#fff2bd" stroke="#d78578" stroke-width="2"/>
+      <circle cx="20" cy="38" r="2" fill="#fff"/>
+      <circle cx="43" cy="38" r="2" fill="#fff"/>
+    </g>
+    <g id="cupcake">
+      <path d="m14 29 6 25h25l6-25z" fill="currentColor" stroke="#985140" stroke-width="2"/>
+      <path d="M18 38h29m-26 8h23" stroke="#fff" stroke-opacity=".55" stroke-width="3"/>
+      <path d="M19 30q-7-8 3-12 1-11 11-7 9-6 13 5 11 2 5 14z" fill="#f49bc7" stroke="#9f4771" stroke-width="2"/>
+      <circle cx="31" cy="11" r="3" fill="#fff1a8"/>
+      <circle cx="40" cy="18" r="2" fill="#fff"/>
+    </g>
+    <g id="macaron">
+      <ellipse cx="32" cy="36" rx="22" ry="13" fill="currentColor" stroke="#8c4d64" stroke-width="2"/>
+      <path d="M11 32q21-15 42 0v8q-21 15-42 0z" fill="url(#shine)"/>
+      <path d="M13 37q19 9 38 0" fill="none" stroke="#fff1e7" stroke-width="3"/>
+    </g>
+    <g id="jellybean">
+      <path d="M12 35c-2-12 7-23 20-23s22 11 20 23-9 18-20 18-18-6-20-18" fill="currentColor" stroke="#774452" stroke-width="2"/>
+      <path d="M18 28q8-11 19-8" fill="none" stroke="url(#shine)" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="20" cy="37" r="2" fill="#fff" opacity=".8"/>
+    </g>
+    <g id="heart">
+      <path d="M32 53 10 31C-1 18 17 5 29 17l3 3 3-3C47 5 65 18 54 31z" fill="currentColor" stroke="#843e58" stroke-width="2"/>
+      <path d="M14 26q7-13 17-5" fill="none" stroke="url(#shine)" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g id="toffee">
+      <path d="m13 17-8-6 3 13-3 13 9-7m38-13 9-6-3 13 3 13-9-7" fill="currentColor" stroke="#80513b" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="12" y="18" width="40" height="28" rx="4" fill="currentColor" stroke="#80513b" stroke-width="2"/>
+      <path d="m18 23 28 17m0-17L18 40" stroke="url(#shine)" stroke-width="4"/>
+    </g>
+    <g id="star">
+      <path d="m32 5 8 17 19 2-14 13 4 19-17-10-17 10 4-19L5 24l19-2z" fill="currentColor" stroke="#86513e" stroke-width="2" stroke-linejoin="round"/>
+      <path d="m26 23 6-12 6 15 13 1-13 4-2 16-5-14-15-5 13-1z" fill="url(#shine)"/>
+    </g>
+    <g id="ring">
+      <circle cx="32" cy="32" r="23" fill="currentColor" stroke="#754552" stroke-width="2"/>
+      <circle cx="32" cy="32" r="9" fill="#ffffff" stroke="#754552" stroke-width="2"/>
+      <path d="M15 25q7-14 22-12" fill="none" stroke="url(#shine)" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="21" cy="43" r="2" fill="#fff4c9"/>
+      <circle cx="45" cy="22" r="2" fill="#fff4c9"/>
+    </g>
+  </defs>
+  <g color="#ee4b83" transform="translate(0 0)"><use href="#lollipop"/></g>
+  <g color="#46c9b7" transform="translate(0 64)"><use href="#wrapped"/></g>
+  <g color="#ffb52e" transform="translate(0 128)"><use href="#gummy"/></g>
+  <g color="#8a4cbb" transform="translate(0 192)"><use href="#chocolate"/></g>
+  <g color="#ef5364" transform="translate(0 256)"><use href="#cane"/></g>
+  <g color="#f6a33c" transform="translate(0 320)"><use href="#donut"/></g>
+  <g color="#65bf57" transform="translate(0 384)"><use href="#cupcake"/></g>
+  <g color="#dd74b2" transform="translate(0 448)"><use href="#macaron"/></g>
+  <g color="#558ce0" transform="translate(0 512)"><use href="#jellybean"/></g>
+  <g color="#fa627d" transform="translate(0 576)"><use href="#heart"/></g>
+  <g color="#ca7e35" transform="translate(0 640)"><use href="#toffee"/></g>
+  <g color="#f3d13b" transform="translate(0 704)"><use href="#star"/></g>
+  <g color="#8f5ad5" transform="translate(0 768)"><use href="#ring"/></g>
+  <g color="#ed6d91" transform="translate(0 832)"><use href="#lollipop"/></g>
+  <g color="#e9a845" transform="translate(0 896)"><use href="#wrapped"/></g>
+  <g color="#57c78b" transform="translate(0 960)"><use href="#gummy"/></g>
+  <g color="#7040a5" transform="translate(0 1024)"><use href="#chocolate"/></g>
+  <g color="#ed744d" transform="translate(0 1088)"><use href="#cane"/></g>
+  <g color="#f37eae" transform="translate(0 1152)"><use href="#donut"/></g>
+  <g color="#b37ae5" transform="translate(0 1216)"><use href="#cupcake"/></g>
+  <g color="#f1bd56" transform="translate(0 1280)"><use href="#macaron"/></g>
+  <g color="#57bce0" transform="translate(0 1344)"><use href="#jellybean"/></g>
+  <g color="#f45f4f" transform="translate(0 1408)"><use href="#heart"/></g>
+  <g color="#b56e46" transform="translate(0 1472)"><use href="#toffee"/></g>
+  <g color="#d5b735" transform="translate(0 1536)"><use href="#star"/></g>
+  <g color="#e34f9e" transform="translate(0 1600)"><use href="#ring"/></g>
+  <g color="#45bb9c" transform="translate(0 1664)"><use href="#lollipop"/></g>
+  <g color="#f6a746" transform="translate(0 1728)"><use href="#wrapped"/></g>
+  <g color="#76bc4c" transform="translate(0 1792)"><use href="#gummy"/></g>
+  <g color="#895bb5" transform="translate(0 1856)"><use href="#chocolate"/></g>
+  <g color="#f15a75" transform="translate(0 1920)"><use href="#cane"/></g>
+  <g color="#ee4b83" transform="translate(64 0)"><use href="#donut"/></g>
+  <g color="#46c9b7" transform="translate(64 64)"><use href="#cupcake"/></g>
+  <g color="#ffb52e" transform="translate(64 128)"><use href="#macaron"/></g>
+</svg>

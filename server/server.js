@@ -71,9 +71,8 @@ app.use((req, res, next) => {
 });
 
 // index.html and the legal pages are served through a tiny template so the
-// canonical/og:url tags match the host that is actually serving the site (no
-// claiming wormzilla.io from an onrender.com URL, which reads as
-// impersonation).
+// canonical/og:url tags match the host actually serving the site, avoiding
+// references to a domain the application does not control.
 const PUBLIC_PAGES = {
   '/index.html': INDEX_TEMPLATE,
   '/about.html': fs.readFileSync(path.join(CLIENT_ROOT, 'about.html'), 'utf8'),

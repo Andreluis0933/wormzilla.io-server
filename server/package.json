@@ -1,11 +1,12 @@
 {
-  "name": "wormzilla-server",
+  "name": "wormdoce-server",
   "version": "1.0.0",
-  "description": "Wormzilla.io game server",
+  "description": "Wormdoce.io game server",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "express": "^4.22.2",

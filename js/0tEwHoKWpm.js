@@ -36211,12 +36211,30 @@ fn mainFragment(
                             try {
                                 var h = await ve["fetch"]("/media/registry.wormzilla"),
                                     p = JSON.parse(o(await h.text()));
+                                p["1"]["0"] = "/images/portions-candy.svg";
                                 this.eo(p);
                             } catch {
                                 this.Pn();
                             }
                     }),
                     (K.prototype.eo = function (h) {
+                        const candySkinNames = [
+                            "Morango", "Chiclete", "Pirulito", "Chocolate", "Marshmallow",
+                            "Caramelo", "Jujuba", "Bombom", "Trufa", "Suspiro",
+                            "Algodão-doce", "Toffee", "Paçoca", "Brigadeiro", "Beijinho",
+                            "Goiabada", "Bala azeda", "Pastilha", "Confete", "Menta",
+                            "Cereja", "Framboesa", "Baunilha", "Limão", "Amora",
+                            "Laranja", "Pêssego", "Macaron", "Cupcake", "Goma",
+                            "Doce de leite", "Pé de moleque", "Mel", "Gelatina"
+                        ];
+                        h["skinArrayDict"].forEach((skin, index) => {
+                            skin["name"] = `${candySkinNames[index % candySkinNames.length]} ${index + 1}`;
+                        });
+                        h["4"].forEach((category, index) => {
+                            const suffix = Math.floor(index / candySkinNames.length);
+                            category["name"] =
+                                candySkinNames[index % candySkinNames.length] + (suffix ? ` ${suffix + 1}` : "");
+                        });
                         if (D["1e"])
                             try {
                                 if ((x = JSON.parse(D["1e"])) && x["file"]) {
@@ -36241,6 +36259,7 @@ fn mainFragment(
                                             }));
                                     (h["skinArrayDict"].push({
                                         ["id"]: 19999,
+                                        ["name"]: "Doce personalizado",
                                         ["prime"]: "0",
                                         ["base"]: p,
                                         ["glow"]: g,
@@ -36248,7 +36267,7 @@ fn mainFragment(
                                         ["5"]: 0
                                     }),
                                         h["4"].unshift({
-                                            ["name"]: "Local Skins",
+                                            ["name"]: "Doces locais",
                                             ["list"]: [19999]
                                         }));
                                 }
@@ -39979,7 +39998,13 @@ fn mainFragment(
                                         : ((W = !0),
                                           ae(P, "active"),
                                           Y && Y.Md === 2 && (ae(I, "active"), ue(N, Y.Hg))),
-                                    ue(x, "ID: " + Q),
+                                    ue(
+                                        x,
+                                        (this.Vi && this.Vi[Q] && this.Vi[Q]["name"]
+                                            ? this.Vi[Q]["name"] + " · "
+                                            : "") +
+                                            "ID: " + Q
+                                    ),
                                     this.Ia.Nb(C.gk(Q)),
                                     this.Ia.om(W),
                                     H) &&

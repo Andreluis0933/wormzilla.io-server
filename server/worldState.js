@@ -66,6 +66,10 @@ function collisionRadius(kb) {
   return 0.025 * (5 + 0.9 * segs);
 }
 
+function visualRadius(kb) {
+  return collisionRadius(kb) * 2;
+}
+
 // ─── Player / Worm ─────────────────────────────────────────────────────────
 
 class Player {
@@ -177,6 +181,7 @@ class Player {
   }
 
   getRadius() { return collisionRadius(this.kb); }
+  getVisualRadius() { return visualRadius(this.kb); }
   getScore()  { return Math.floor(this.kb * cfg.SCORE_PER_KB); }
 }
 
@@ -240,7 +245,8 @@ function findClearSpawn(world, kb, tries = 24) {
       // gap left between sampled points is far smaller than the hit radius.
       const step = segs.length > 60 ? 4 : 1;
       for (let i = 0; i < segs.length; i += step) {
-        const d = Math.hypot(pos.x - segs[i].x, pos.y - segs[i].y) - (radius + p.getRadius());
+        const d = Math.hypot(pos.x - segs[i].x, pos.y - segs[i].y) -
+          (visualRadius(kb) + p.getVisualRadius());
         if (d < clear) clear = d;
         if (clear <= 0) break;
       }
@@ -251,7 +257,7 @@ function findClearSpawn(world, kb, tries = 24) {
     if (clear > 0) {
       for (const p of world.players.values()) {
         if (p.dead) continue;
-        const limit = radius + p.getRadius();
+        const limit = visualRadius(kb) + p.getVisualRadius();
         for (let i = 0; i < count; i += bodyStep) {
           const bx = pos.x - cos * i * radius;
           const by = pos.y - sin * i * radius;
@@ -464,6 +470,7 @@ module.exports = {
   Ability,
   calcSegmentCount,
   collisionRadius,
+  visualRadius,
   // Alias: collisionRadius(kb) computes the exact same value as the client's
   // "jb" segment spacing (Ye.prototype.Ze in 0tEwHoKWpm.js: 0.025*(5+0.9*segCount)).
   // Exported under this name too so movement code can use the name that

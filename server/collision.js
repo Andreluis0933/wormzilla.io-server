@@ -1,7 +1,6 @@
 'use strict';
 
 const cfg = require('./config');
-const { collisionRadius } = require('./worldState');
 
 // ─── Distance helpers ──────────────────────────────────────────────────────
 
@@ -236,11 +235,6 @@ function checkAbilityCollision(player, world) {
 
 // ─── Worm-to-worm collision ────────────────────────────────────────────────
 
-// Slither.io rule: a head that touches another worm's body dies. Contact is
-// tested against the sum of both radii (head + body segment) with a little
-// slack, so the sprites only have to touch, not overlap halfway.
-const BODY_CONTACT_SLACK = 0.8;
-
 /**
  * Returns array of kill events: { victim: Player, killer: Player|null, headshot: boolean }
  *
@@ -264,19 +258,19 @@ function checkWormCollisions(world) {
       continue;
     }
 
-    const headRadius = A.getRadius();
+    const headRadius = A.getVisualRadius();
 
     for (let j = 0; j < players.length; j++) {
       if (i === j) continue; // never collide with itself
       const B = players[j];
       if (B.dead) continue;
 
-      const bodyR = B.getRadius();
+      const bodyR = B.getVisualRadius();
 
       // A's head vs B's head (head-on collision)
-      const headR = (headRadius + bodyR) * 0.5;
+      const headR = headRadius + bodyR;
 
-      if (dist2(A.headX, A.headY, B.headX, B.headY) < headR * headR) {
+      if (dist2(A.headX, A.headY, B.headX, B.headY) <= headR * headR) {
         // Both die (head-to-head), but we process only once
         kills.push({ victim: A, killer: B, headshot: true });
         kills.push({ victim: B, killer: A, headshot: true });
@@ -286,12 +280,12 @@ function checkWormCollisions(world) {
       }
 
       // A's head vs B's body, skipping B's head segment (index 0).
-      const hitR = (headRadius + bodyR) * BODY_CONTACT_SLACK;
+      const hitR = headRadius + bodyR;
       const hitR2 = hitR * hitR;
 
       for (let s = 1; s < B.segments.length; s++) {
         const seg = B.segments[s];
-        if (dist2(A.headX, A.headY, seg.x, seg.y) < hitR2) {
+        if (dist2(A.headX, A.headY, seg.x, seg.y) <= hitR2) {
           kills.push({ victim: A, killer: B, headshot: false });
           A.dead = true;
           break;
