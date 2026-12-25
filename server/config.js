@@ -1,5 +1,15 @@
 'use strict';
 
+// Values pasted into hosting dashboards often keep a trailing newline or
+// wrapping quotes; both break OAuth in confusing ways ("invalid_client" with a
+// secret that looks correct in the panel).
+function envValue(name) {
+  return String(process.env[name] || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
+
 module.exports = {
   // Server
   HTTP_PORT: 3000,
@@ -70,7 +80,16 @@ module.exports = {
   MAX_SEGMENTS: 200,
   
   // Auth
-  GOOGLE_CLIENT_ID: '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
+  // Google OAuth2 (authorization code flow). Both values come from Google
+  // Cloud Console > APIs & Services > Credentials > OAuth client (Web
+  // application) and are supplied by the host's environment (Render: Service
+  // > Environment). The literal client id is only a fallback so the legacy
+  // /api/google_login endpoints keep working when the env var is absent.
+  GOOGLE_CLIENT_ID: envValue('GOOGLE_CLIENT_ID')
+    || '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
+  GOOGLE_CLIENT_SECRET: envValue('GOOGLE_CLIENT_SECRET'),
+  // Optional override; defaults to <RENDER_EXTERNAL_URL or request origin>/api/auth/google/callback
+  GOOGLE_REDIRECT_URI: envValue('GOOGLE_REDIRECT_URI'),
   TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', // Replace with real secret
   TURNSTILE_VERIFY_URL: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
   

@@ -350,12 +350,24 @@ register this exact redirect URI:</p>
 }
 
 app.get('/api/auth/google/status', rateLimit, (req, res) => {
+  // Booleans only for the secret: this endpoint is public and is the quickest
+  // way to tell "the host lost the variables" apart from "the variables are
+  // there but Google rejects the redirect_uri". The client id is public (it
+  // travels in every authorize URL), so it is echoed in full to compare with
+  // Google Cloud Console > Credentials.
   res.json({
     configured: !!(cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET),
     redirect_uri: googleRedirectUri(req),
     redirect_source: cfg.GOOGLE_REDIRECT_URI
       ? 'GOOGLE_REDIRECT_URI'
       : (process.env.RENDER_EXTERNAL_URL ? 'RENDER_EXTERNAL_URL' : 'request_host'),
+    client_id: cfg.GOOGLE_CLIENT_ID || null,
+    env: {
+      GOOGLE_CLIENT_ID: !!process.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: !!process.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REDIRECT_URI: !!process.env.GOOGLE_REDIRECT_URI,
+      RENDER_EXTERNAL_URL: process.env.RENDER_EXTERNAL_URL || null,
+    },
   });
 });
 
