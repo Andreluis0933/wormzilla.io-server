@@ -276,25 +276,9 @@ app.post('/api/key_login/', rateLimit, upload.none(), (req, res) => {
     res.status(500).send('Internal error');
   }
 });
-app.post('/api/guest_login/', rateLimit, upload.none(), (req, res) => {
-  try {
-    let user = null;
-    for (let attempt = 0; attempt < 5 && !user; attempt++) {
-      const username = 'Guest-' + Math.random().toString(36).slice(2, 8);
-      try {
-        user = db.createUser({ google_id: null, username, mail: null });
-      } catch (e) {
-        if (!(e.message && e.message.includes('UNIQUE'))) throw e;
-      }
-    }
-    if (!user) return encodedResponse(res, { code: 500, a: 'Could not create guest.' });
- 
-    const data = db.formatUserResponse(user, getActiveServers());
-    return encodedResponse(res, { code: 200, data });
-  } catch (err) {
-    console.error('[/api/guest_login]', err);
-    res.status(500).send('Internal error');
-  }
+app.post('/api/guest_login/', rateLimit, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.status(410).json({ code: 410, a: 'Guest login is disabled. Sign in with Google to play.' });
 });
 
 // ─── Google OAuth2 login ───────────────────────────────────────────────────
@@ -356,7 +340,7 @@ function notConfiguredPage(redirectUri) {
 <p>In Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials &rarr; your OAuth client,
 register this exact redirect URI:</p>
 <p><code style="background:#2b1742;padding:6px 10px;border-radius:6px;word-break:break-all">${redirectUri}</code></p>
-<p>Guest play keeps working meanwhile: <a href="/" style="color:#8ab4f8">back to the game</a>.</p>`;
+<p>Once configured, return to the game and sign in with Google.</p>`;
 }
 
 app.get('/api/auth/google/status', rateLimit, (req, res) => {
