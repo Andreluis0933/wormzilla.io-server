@@ -291,6 +291,30 @@ function findByUserId(uid) {
 const PUBLIC_ID_LENGTH = 20;
 const PUBLIC_ID_RE = new RegExp(`^gg_\\d{${PUBLIC_ID_LENGTH}}$`);
 
+// Code-only permanent VIP grants. This does not write vip_expires or role to
+// the database; effective VIP state is calculated whenever the account is read.
+const CODE_PERMANENT_VIP_IDS = new Set([
+  'gg_35282278045290336961',
+]);
+const CODE_PERMANENT_VIP_EXPIRES = '9999-12-31T23:59:59.000Z';
+
+function hasCodePermanentVip(userId) {
+  return CODE_PERMANENT_VIP_IDS.has(userId);
+}
+
+function getEffectiveVipState(user) {
+  if (hasCodePermanentVip(user && user.user_id)) {
+    return {
+      vip_expires: CODE_PERMANENT_VIP_EXPIRES,
+      role: Math.max(1, Number(user.role) || 0),
+    };
+  }
+  return {
+    vip_expires: user && user.vip_expires ? user.vip_expires : null,
+    role: user && user.role ? user.role : 0,
+  };
+}
+
 function generateUserId() {
   for (;;) {
     let digits = '';
@@ -441,8 +465,9 @@ function safeJson(str, def) {
 
 function formatUserResponse(user, servers = []) {
   const now = new Date();
-  const premium = (user.vip_expires && new Date(user.vip_expires) > now)
-    ? new Date(user.vip_expires).toISOString() : null;
+  const vipState = getEffectiveVipState(user);
+  const premium = (vipState.vip_expires && new Date(vipState.vip_expires) > now)
+    ? new Date(vipState.vip_expires).toISOString() : null;
   const zoom = (user.zoom_expires && new Date(user.zoom_expires) > now)
     ? new Date(user.zoom_expires).toISOString() : null;
 
@@ -468,7 +493,7 @@ function formatUserResponse(user, servers = []) {
     name_cards: user.name_cards,
     premium,
     zoom,
-    role: user.role,
+    role: vipState.role,
     isConsentGiven: true,
     texp: user.texp,
     servers,
@@ -501,5 +526,7 @@ module.exports = {
   grantVip,
   calculateLevel,
   formatUserResponse,
+  getEffectiveVipState,
+  hasCodePermanentVip,
   safeJson,
 };

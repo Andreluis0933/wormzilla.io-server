@@ -191,7 +191,7 @@ function handleJoin(ws, reader) {
       if (user && !user.is_banned) {
         username = user.username || 'Guest';
         userId   = user.user_id;
-        resolvedRole = user.role ?? role;
+        resolvedRole = db.getEffectiveVipState(user).role;
       }
     } catch {}
   }
