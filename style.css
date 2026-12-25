@@ -4776,6 +4776,12 @@ body.ios .full-screen-btn, body.ios .footer-site-link, body.ios #btnGoogle {
 .brand-mark.has-logo .brand-logo {
   display: block;
 }
+/* The logo art ships as a rectangular illustration, so round the frame to
+   read as a badge instead of a pasted screenshot. */
+.brand-logo,
+.ha-logo {
+  border-radius: 12px;
+}
 .brand-mark.has-logo .brand-name {
   display: none;
 }
