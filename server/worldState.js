@@ -27,6 +27,12 @@ function randomWorldPos() {
   return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
 }
 
+function randomFoodPos() {
+  const angle = Math.random() * 2 * Math.PI;
+  const r = Math.sqrt(Math.random()) * (cfg.WORLD_HALF - 12);
+  return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
+}
+
 // ─── Position packing for spawn IDs ────────────────────────────────────────
 //
 // The client never receives a separate x/y for food/ability spawns -- it
@@ -202,10 +208,8 @@ class Food {
 }
 
 function randomFoodKb() {
-  // TESTE: with FOOD_VALUE set, every piece of food scattered on the map is
-  // worth that many score points (score = kb * 50). Body food dropped by a
-  // dead worm overrides kbValue afterwards, so it keeps reflecting the
-  // victim's own mass. Set cfg.FOOD_VALUE to 0 to restore the 1-5 point roll.
+  // A nonzero FOOD_VALUE is an optional fixed score override. Body food
+  // dropped by a dead worm overrides kbValue to preserve the victim's mass.
   if (cfg.FOOD_VALUE) return cfg.FOOD_VALUE / cfg.SCORE_PER_KB;
   const span = cfg.FOOD_SCORE_MAX - cfg.FOOD_SCORE_MIN + 1;
   return (cfg.FOOD_SCORE_MIN + Math.floor(Math.random() * span)) / cfg.SCORE_PER_KB;
@@ -280,7 +284,7 @@ function findClearSpawn(world, kb, tries = 24) {
 }
 
 function spawnFood() {
-  const pos = randomWorldPos();
+  const pos = randomFoodPos();
   return new Food(pos.x, pos.y, Math.floor(Math.random() * cfg.FOOD_TYPES), 1);
 }
 
@@ -289,7 +293,7 @@ function spawnFood() {
 class Ability {
   constructor() {
     this.id = genAbilityId();
-    const pos = randomWorldPos();
+    const pos = randomFoodPos();
     this.x = pos.x;
     this.y = pos.y;
     this.type = cfg.ABILITY_SPAWN_TYPES[Math.floor(Math.random() * cfg.ABILITY_SPAWN_TYPES.length)];
@@ -425,25 +429,25 @@ class WorldState {
     return bodyFoods;
   }
 
-  // Real (human) players only. Bots are test fillers: they must not inflate
-  // the online count, the "server full" check, or the ranking.
+  // Real (human) players only; arena bots must not inflate the online count
+  // or the "server full" check.
   realPlayerCount() {
     let n = 0;
     for (const p of this.players.values()) if (!p.isBot) n++;
     return n;
   }
 
-  // Sorted by kb (worm length) -- used for the main scoreboard panel (opcode 3 gd entries).
-  // Bots are excluded: they do not count as real players in the ranking.
+  // Sorted by kb (worm length) for the in-arena Top 10. Bots count in the
+  // ranking, but remain excluded from the online-player count.
   getTopPlayers(n = 10) {
     return Array.from(this.players.values())
-      .filter(p => !p.dead && !p.spectating && !p.isBot)
+      .filter(p => !p.dead && !p.spectating)
       .sort((a, b) => b.kb - a.kb)
       .slice(0, n);
   }
 
   // Sorted by headshot count -- used for HS panel (Section 10 opcode 1) and
-  // RECORD panel (opcode 0 init). Bots excluded, same as getTopPlayers.
+  // RECORD panel (opcode 0 init). Bots do not contribute headshots.
   getTopByHeadshots(n = 10) {
     return Array.from(this.players.values())
       .filter(p => !p.dead && !p.spectating && !p.isBot)
@@ -477,6 +481,7 @@ module.exports = {
   // matches what it actually represents there (segment spacing, not a hitbox).
   segmentSpacing: collisionRadius,
   randomWorldPos,
+  randomFoodPos,
   findClearSpawn,
   spawnFood,
   packPosToId,

@@ -110,43 +110,36 @@ module.exports = {
   BOOST_COST: 0.003,
   // Fraction of the remaining angle error applied per tick. The flex potion
   // (ability type 1) multiplies this, then the result is clamped to 1.
-  // 1.0 = the head points at the cursor on the very next tick. The client
-  // predicts the local worm with the same instant turn (see Lp() in
-  // 0tEwHoKWpm.js), so both simulations follow the same path and the
-  // reconciliation only has to absorb the network latency offset. Keeping
-  // this below 1 made the predicted worm lead the authoritative one through
-  // every turn and get pulled back, which read as lag.
-  TURN_RATE: 1.0,
+  // The client prediction uses the same per-tick turn fraction, so direction
+  // changes ease in smoothly without fighting authoritative server movement.
+  TURN_RATE: 0.35,
 
   // Worm
   // Initial kb chosen so worm spawns with score 12 (kb * 50 = 12 → kb = 0.24).
   // calcSegmentCount(0.24) returns 3 (minimum), giving a tiny starting worm.
   INITIAL_LENGTH: 0.24,
   MIN_LENGTH: 0.20,
-  BOOST_MIN_LENGTH: 0.24,
+  BOOST_MIN_LENGTH: 0.20,
   // ef and Og must match client defaults (from client source: lh=500, ef=4e3, Og=7e3)
   SCALE_THRESHOLD: 4000,
   GROWTH_FACTOR: 7000,
   MAX_SEGMENTS: 200,
   
-  // Bots (testing only)
+  // Arena bots
   // Server-side worms with no socket. They run through the exact same
   // movement, eating and collision code as real worms -- only steering is
   // bot-specific. BOT_COUNT bots are kept alive at all times, independently of
   // how many humans are connected (a human no longer replaces a bot).
   BOT_COUNT: 35,
   // Spawn mass, in score points (the number the HUD shows: score = kb * 50).
-  // Every bot starts big, at a random mass in this range, and its length
-  // follows from that mass (calcSegmentCount).
-  BOT_MASS_MIN: 50000,
-  BOT_MASS_MAX: 80000,
+  // Bots start small enough to forage and grow naturally with the arena.
+  BOT_MASS_MIN: 100,
+  BOT_MASS_MAX: 800,
   // A dead bot is replaced after this delay, so the arena returns to
   // BOT_COUNT worms without a respawn storm.
   BOT_RESPAWN_DELAY_MS: 4000,
-  // Bots stop growing here (the top of the spawn range) so a long test run
-  // cannot turn their bodies into an ever-growing food/packet source.
-  // 80000 points / 50 = 1600 kb, which already reaches the MAX_SEGMENTS cap.
-  BOT_MAX_KB: 1600,
+  // Keep the longest bots readable and the collision workload bounded.
+  BOT_MAX_KB: 180,
   BOT_WALL_MARGIN: 80,      // start steering back toward the centre this far from the wall
   BOT_AVOID_RADIUS: 60,     // steer away from other worms inside this distance
   BOT_FOOD_SEARCH: 220,     // furthest distance a bot looks for a food target
@@ -162,14 +155,13 @@ module.exports = {
   BOT_BOOST_MAX_MS: 1200,
   BOT_BOOST_COOLDOWN_MIN_MS: 3000,
   BOT_BOOST_COOLDOWN_MAX_MS: 9000,
+  BOT_ATTACK_RANGE: 180,
 
   // Score conversion: every score display is floor(kb * 50).
   SCORE_PER_KB: 50,
 
-  // TESTE: toda comida espalhada pelo mapa vale isto em pontos/massa ao ser
-  // comida. 0 = comportamento normal (sorteio de 1-5 pontos).
-  // VOLTAR DEPOIS: mudar para 0.
-  FOOD_VALUE: 100000,
+  // 0 uses the regular random food score range.
+  FOOD_VALUE: 0,
 
   // Auth
   // Google OAuth2 (authorization code flow). Both values come from Google
