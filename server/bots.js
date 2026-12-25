@@ -3,70 +3,101 @@
 // Server-side bots for testing. A bot is a normal Player with no socket: it
 // runs through the exact same movement, eating and collision code as a real
 // worm, so it looks and behaves like one. The only bot-specific code is the
-// steering below.
+// spawn size and the steering below.
 
 const cfg = require('./config');
-const { Player } = require('./worldState');
+const { Player, findClearSpawn } = require('./worldState');
 const { findNearestFood } = require('./collision');
 
-let botSerial = 0;
+const BOT_NAMES = [
+  'Zilla', 'Nagini', 'Kobra', 'Vermelho', 'Coral', 'Sucuri', 'Jiboia',
+  'Cascavel', 'Mamba', 'Píton', 'Anaconda', 'Boa', 'Cobra Rei', 'Víbora',
+  'Serpente', 'Tubarão', 'Sushi', 'Wasabi', 'Noodle', 'Ramen', 'Udon',
+  'Slinky', 'Twister', 'Zigzag', 'Loop', 'Turbo', 'Flash', 'Ninja',
+];
 
-function createBot() {
+let botSerial = 0;
+// Timestamps at which a dead bot must be replaced. Respawning through this
+// queue (instead of on the same tick the bot died) avoids a spawn-kill storm
+// in an arena already crowded with very large worms.
+const pendingRespawns = [];
+let initialSpawnDone = false;
+
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function createBot(world) {
   botSerial++;
+  const kb = Math.min(cfg.BOT_MAX_KB, randomBetween(cfg.BOT_MASS_MIN, cfg.BOT_MASS_MAX) / cfg.SCORE_PER_KB);
+
   const bot = new Player({
     userId: null,
     token: null,
-    username: `Bot ${botSerial}`,
+    username: `${BOT_NAMES[(botSerial - 1) % BOT_NAMES.length]} ${botSerial}`,
     role: 0,
     skin_id: 1 + (botSerial % 12),
     eyes_id: botSerial % 6,
-    mouth_id: botSerial % 6,
+    mouth_id: (botSerial * 2) % 6,
     hat_id: 0,
     glasses_id: 0,
     zoom: 0,
     custom_color: 0,
     ws: null,
+    initialKb: kb,
   });
   bot.isBot = true;
+
+  // The initial segments trail behind the head, so pointing the body away
+  // from the centre keeps as much of a fresh (very long) body inside the
+  // arena as possible. findClearSpawn picks both the position and that angle,
+  // keeping the head out of other bodies and the body off other heads.
+  const spawn = findClearSpawn(world, bot.kb);
+  bot.placeAt(spawn.x, spawn.y, spawn.angle);
+
   bot.botTarget = null;
   bot.botRetargetAt = 0;
   bot.botWander = Math.random() * Math.PI * 2;
+  bot.boostUntil = 0;
+  bot.nextBoostAt = Date.now() + randomBetween(cfg.BOT_BOOST_COOLDOWN_MIN_MS, cfg.BOT_BOOST_COOLDOWN_MAX_MS);
   return bot;
 }
 
-function countHumans(world) {
+function countBots(world) {
   let n = 0;
-  for (const p of world.players.values()) if (!p.isBot) n++;
+  for (const p of world.players.values()) if (p.isBot) n++;
   return n;
 }
 
-// Keeps the arena at cfg.BOT_COUNT worms: every real player that joins takes
-// the place of one bot, and bots that died are replaced.
+// Keeps exactly cfg.BOT_COUNT bots in the arena, regardless of how many humans
+// are connected. A bot that died is replaced after cfg.BOT_RESPAWN_DELAY_MS.
 function maintainBots(world) {
-  const target = Math.max(0, cfg.BOT_COUNT - countHumans(world));
-  const bots = [];
-  for (const p of world.players.values()) if (p.isBot) bots.push(p);
+  const now = Date.now();
 
-  while (bots.length > target) {
-    const bot = bots.pop();
-    // Clients only drop a worm when they see a kill event for it, so a bot
-    // that leaves has to die on screen instead of silently vanishing.
-    world.killEvents.push({ victim: bot, killer: null, headshot: false });
-    world.removePlayer(bot.id);
+  // First call (server start): fill the arena right away instead of waiting
+  // out a respawn delay.
+  if (!initialSpawnDone) {
+    initialSpawnDone = true;
+    while (countBots(world) < cfg.BOT_COUNT) world.addBot(createBot(world));
+    return countBots(world);
   }
 
-  while (bots.length < target) {
-    const bot = createBot();
-    world.addBot(bot);
-    bots.push(bot);
+  while (pendingRespawns.length > 0 && pendingRespawns[0] <= now) {
+    pendingRespawns.shift();
+    world.addBot(createBot(world));
   }
 
-  return bots.length;
+  const missing = cfg.BOT_COUNT - countBots(world) - pendingRespawns.length;
+  for (let i = 0; i < missing; i++) pendingRespawns.push(now + cfg.BOT_RESPAWN_DELAY_MS);
+  pendingRespawns.sort((a, b) => a - b);
+
+  return countBots(world);
 }
 
 // Sets each bot's steering input for this tick. updatePlayerMovement() then
 // moves it exactly like a real player. Priorities: get off the wall, keep
-// clear of other worms, and otherwise head for the nearest food.
+// clear of other worms, and otherwise head for the nearest food. Boost is
+// used in short bursts, never while hugging the wall.
 function updateBotInputs(world) {
   const now = Date.now();
   const avoidR = cfg.BOT_AVOID_RADIUS;
@@ -141,8 +172,25 @@ function updateBotInputs(world) {
       bot.botWander = Math.atan2(fy, fx);
     }
 
-    bot.inputAngle = Math.atan2(fy, fx);
-    bot.inputBoosting = false;
+    // Boost bursts: short and occasional, and not while already at the wall
+    // margin (the inward push above is what saves it there).
+    if (now >= bot.nextBoostAt && r < safeR) {
+      bot.boostUntil = now + randomBetween(cfg.BOT_BOOST_MIN_MS, cfg.BOT_BOOST_MAX_MS);
+      bot.nextBoostAt = bot.boostUntil +
+        randomBetween(cfg.BOT_BOOST_COOLDOWN_MIN_MS, cfg.BOT_BOOST_COOLDOWN_MAX_MS);
+    }
+    bot.inputBoosting = now < bot.boostUntil;
+
+    // Aim at the steering force, but cap how far the heading can swing in one
+    // tick: the avoidance forces flip direction as the bot passes near a
+    // body, and snapping to the raw result every tick made the head zigzag.
+    const want = Math.atan2(fy, fx);
+    let turn = want - bot.angle;
+    while (turn > Math.PI) turn -= 2 * Math.PI;
+    while (turn < -Math.PI) turn += 2 * Math.PI;
+    if (turn > cfg.BOT_MAX_TURN_PER_TICK) turn = cfg.BOT_MAX_TURN_PER_TICK;
+    else if (turn < -cfg.BOT_MAX_TURN_PER_TICK) turn = -cfg.BOT_MAX_TURN_PER_TICK;
+    bot.inputAngle = bot.angle + turn;
   }
 }
 

@@ -69,7 +69,7 @@ function collisionRadius(kb) {
 // ─── Player / Worm ─────────────────────────────────────────────────────────
 
 class Player {
-  constructor({ userId, token, username, role, skin_id, eyes_id, mouth_id, hat_id, glasses_id, zoom, custom_color, ws }) {
+  constructor({ userId, token, username, role, skin_id, eyes_id, mouth_id, hat_id, glasses_id, zoom, custom_color, ws, initialKb }) {
     this.userId = userId;       // account id (gg_<20 digits>)
     this.token = token;
     this.id = genPlayerId();    // int16 game ID
@@ -91,7 +91,9 @@ class Player {
     this.angle = Math.random() * 2 * Math.PI;
 
     // Stats
-    this.kb = cfg.INITIAL_LENGTH;      // internal length
+    // initialKb lets bots start big (see bots.js); real players keep the
+    // normal starting length.
+    this.kb = initialKb || cfg.INITIAL_LENGTH;      // internal length
     // Initial speed: same proportional-to-jb formula used every tick in
     // updatePlayerMovement() (gameServer.js) -- this is just the value before
     // the first tick runs, so it must match that formula instead of a fixed
@@ -102,6 +104,9 @@ class Player {
 
     // Segments: start with enough to fill initial length
     this.segments = this._initSegments();
+    // Raw head-position history the body is sampled from (see updateBody in
+    // gameServer.js), newest point first.
+    this.path = this.segments.map(s => ({ x: s.x, y: s.y }));
 
     // Session stats
     this.sessionKills = 0;
@@ -158,8 +163,21 @@ class Player {
     return segs;
   }
 
+  // Moves the worm to (x, y) and rebuilds the initial body behind the new
+  // head. Used to relocate a spawn that would land inside another worm.
+  placeAt(x, y, angle) {
+    this.headX = x;
+    this.headY = y;
+    if (angle !== undefined) {
+      this.angle = angle;
+      this.inputAngle = angle;
+    }
+    this.segments = this._initSegments();
+    this.path = this.segments.map(s => ({ x: s.x, y: s.y }));
+  }
+
   getRadius() { return collisionRadius(this.kb); }
-  getScore()  { return Math.floor(this.kb * 50); }
+  getScore()  { return Math.floor(this.kb * cfg.SCORE_PER_KB); }
 }
 
 // ─── Food ──────────────────────────────────────────────────────────────────
@@ -179,8 +197,80 @@ class Food {
 }
 
 function randomFoodKb() {
+  // TESTE: with FOOD_VALUE set, every piece of food scattered on the map is
+  // worth that many score points (score = kb * 50). Body food dropped by a
+  // dead worm overrides kbValue afterwards, so it keeps reflecting the
+  // victim's own mass. Set cfg.FOOD_VALUE to 0 to restore the 1-5 point roll.
+  if (cfg.FOOD_VALUE) return cfg.FOOD_VALUE / cfg.SCORE_PER_KB;
   const span = cfg.FOOD_SCORE_MAX - cfg.FOOD_SCORE_MIN + 1;
-  return (cfg.FOOD_SCORE_MIN + Math.floor(Math.random() * span)) / 50;
+  return (cfg.FOOD_SCORE_MIN + Math.floor(Math.random() * span)) / cfg.SCORE_PER_KB;
+}
+
+// ─── Spawn placement ───────────────────────────────────────────────────────
+
+// With 35 very large worms the arena is crowded, so a uniformly random spawn
+// can put a new head inside another body (instant death for the newcomer) or
+// lay the newcomer's long body across another worm's head (instant death for
+// that worm). Only heads kill, so those are the two things checked. The best
+// of `tries` random spots is returned; `angle` points the body away from the
+// centre so most of a long fresh body starts inside the arena.
+function findClearSpawn(world, kb, tries = 24) {
+  const radius = collisionRadius(kb);
+  const count = calcSegmentCount(kb);
+  const bodyStep = Math.max(1, Math.floor(count / 48));
+  // A tiny starting worm would otherwise accept a spot barely outside a body
+  // (its own radius * 4 is under one unit) and die as soon as it moved. The
+  // floor keeps the search going until it finds real elbow room.
+  const wantClear = Math.max(radius * 4, 30);
+  let best = null;
+  let bestClear = -Infinity;
+
+  for (let t = 0; t < tries; t++) {
+    const pos = randomWorldPos();
+    const angle = Math.atan2(pos.y, pos.x) + (Math.random() - 0.5) * 0.8;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    let clear = Infinity;
+
+    // 1. New head vs every existing body segment.
+    for (const p of world.players.values()) {
+      if (p.dead) continue;
+      const segs = p.segments;
+      // Sampling is enough: segments are spaced by their own radius, so any
+      // gap left between sampled points is far smaller than the hit radius.
+      const step = segs.length > 60 ? 4 : 1;
+      for (let i = 0; i < segs.length; i += step) {
+        const d = Math.hypot(pos.x - segs[i].x, pos.y - segs[i].y) - (radius + p.getRadius());
+        if (d < clear) clear = d;
+        if (clear <= 0) break;
+      }
+      if (clear <= 0) break;
+    }
+
+    // 2. New body vs every existing head.
+    if (clear > 0) {
+      for (const p of world.players.values()) {
+        if (p.dead) continue;
+        const limit = radius + p.getRadius();
+        for (let i = 0; i < count; i += bodyStep) {
+          const bx = pos.x - cos * i * radius;
+          const by = pos.y - sin * i * radius;
+          const d = Math.hypot(bx - p.headX, by - p.headY) - limit;
+          if (d < clear) clear = d;
+          if (clear <= 0) break;
+        }
+        if (clear <= 0) break;
+      }
+    }
+
+    if (clear > bestClear) {
+      bestClear = clear;
+      best = { x: pos.x, y: pos.y, angle };
+    }
+    if (bestClear >= wantClear) break;
+  }
+
+  return best || { x: 0, y: 0, angle: Math.random() * 2 * Math.PI };
 }
 
 function spawnFood() {
@@ -329,19 +419,28 @@ class WorldState {
     return bodyFoods;
   }
 
+  // Real (human) players only. Bots are test fillers: they must not inflate
+  // the online count, the "server full" check, or the ranking.
+  realPlayerCount() {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.isBot) n++;
+    return n;
+  }
+
   // Sorted by kb (worm length) -- used for the main scoreboard panel (opcode 3 gd entries).
+  // Bots are excluded: they do not count as real players in the ranking.
   getTopPlayers(n = 10) {
     return Array.from(this.players.values())
-      .filter(p => !p.dead && !p.spectating)
+      .filter(p => !p.dead && !p.spectating && !p.isBot)
       .sort((a, b) => b.kb - a.kb)
       .slice(0, n);
   }
 
   // Sorted by headshot count -- used for HS panel (Section 10 opcode 1) and
-  // RECORD panel (opcode 0 init).
+  // RECORD panel (opcode 0 init). Bots excluded, same as getTopPlayers.
   getTopByHeadshots(n = 10) {
     return Array.from(this.players.values())
-      .filter(p => !p.dead && !p.spectating)
+      .filter(p => !p.dead && !p.spectating && !p.isBot)
       .sort((a, b) => b.sessionHeadshots - a.sessionHeadshots)
       .slice(0, n);
   }
@@ -371,6 +470,7 @@ module.exports = {
   // matches what it actually represents there (segment spacing, not a hitbox).
   segmentSpacing: collisionRadius,
   randomWorldPos,
+  findClearSpawn,
   spawnFood,
   packPosToId,
   updateAbilityEffects,

@@ -3,7 +3,7 @@
 const WebSocket = require('ws');
 const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
-const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId, updateAbilityEffects } = require('./worldState');
+const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId, updateAbilityEffects, findClearSpawn } = require('./worldState');
 const { checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions, buildFoodGrid } = require('./collision');
 const { maintainBots, updateBotInputs } = require('./bots');
 const db = require('./database');
@@ -61,7 +61,9 @@ function consumeSession(token) {
 // ─── Server info ───────────────────────────────────────────────────────────
 
 function getPlayerCount() {
-  return world.players.size;
+  // Real players only: bots are test fillers and must not inflate the count
+  // shown in the server list / HUD.
+  return world.realPlayerCount();
 }
 
 // ─── Start WebSocket Server ────────────────────────────────────────────────
@@ -156,7 +158,7 @@ function handleMessage(ws, data) {
 function handleJoin(ws, reader) {
   clearTimeout(ws._joinTimeout);
 
-  if (world.players.size >= cfg.MAX_PLAYERS) {
+  if (world.realPlayerCount() >= cfg.MAX_PLAYERS) {
     ws.close(4000, 'Server full');
     return;
   }
@@ -206,6 +208,12 @@ function handleJoin(ws, reader) {
 
   ws._player = player;
   ws._authenticated = true;
+
+  // With 35 very large bots the arena is crowded; a uniformly random spawn
+  // would often put the new head inside a bot body and kill the player on the
+  // first tick. Only the position is adjusted -- the join itself is untouched.
+  const spawn = findClearSpawn(world, player.kb);
+  player.placeAt(spawn.x, spawn.y);
 
   world.addPlayer(player);
 
@@ -300,6 +308,74 @@ function gameTick() {
 
 // ─── Movement ──────────────────────────────────────────────────────────────
 
+// Rebuilds a worm's body from the path its head has travelled: walk the head
+// path and emit one body point every `spacing` units.
+//
+// Why not simply unshift one point per tick: the head advances at a fixed
+// speed for every worm (see BASE_SPEED_FACTOR), so the gap between segments
+// would equal that fixed speed. A big worm's own spacing (jb = getRadius())
+// is many times larger, and the client draws a circle of radius 2*jb at each
+// point it receives -- so a big worm's body would collapse into a blob
+// instead of staying as long as its mass says it is.
+//
+// The sampling reads player.path (raw head positions, newest first), never
+// the body it produced last tick: re-sampling the previous body would lose a
+// little length at every corner and shrink a long worm tick after tick.
+function updateBody(player) {
+  const count = calcSegmentCount(player.kb);
+  const spacing = player.getRadius();
+  const path = player.path;
+
+  // Store a head position only every `step` units: a straight run does not
+  // need a point per tick, and a long worm would otherwise pile up ~2000 of
+  // them. The head itself is not stored -- sampling starts from it.
+  const step = Math.min(2, spacing * 0.5);
+  const last = path[0];
+  if (!last) {
+    path.push({ x: player.headX, y: player.headY });
+  } else if (Math.hypot(player.headX - last.x, player.headY - last.y) >= step) {
+    path.unshift({ x: player.headX, y: player.headY });
+  }
+
+  const segs = [{ x: player.headX, y: player.headY }];
+  let px = player.headX;
+  let py = player.headY;
+  let need = spacing;
+  let used = 0;
+
+  for (let i = 0; i < path.length && segs.length < count; i++) {
+    let dx = path[i].x - px;
+    let dy = path[i].y - py;
+    let d = Math.hypot(dx, dy);
+
+    while (d >= need && segs.length < count) {
+      px += dx * (need / d);
+      py += dy * (need / d);
+      segs.push({ x: px, y: py });
+      dx = path[i].x - px;
+      dy = path[i].y - py;
+      d = Math.hypot(dx, dy);
+      need = spacing;
+    }
+
+    need -= d;
+    px = path[i].x;
+    py = path[i].y;
+    used = i + 1;
+  }
+
+  // Drop the path points the body no longer reaches (a couple extra as slack
+  // for the next tick's sampling).
+  if (path.length > used + 2) path.length = used + 2;
+
+  // The body is shorter than the current mass allows (the worm just grew):
+  // pad at the tail until the path grows into it.
+  const tail = segs[segs.length - 1];
+  while (segs.length < count) segs.push({ x: tail.x, y: tail.y });
+
+  player.segments = segs;
+}
+
 function updatePlayerMovement(player) {
   // Smooth angle toward the pointer. The flex potion (type 1) multiplies the
   // applied fraction, clamped to 1 so a large angle error cannot overshoot.
@@ -352,16 +428,10 @@ function updatePlayerMovement(player) {
     player.headY = nextY;
   }
 
-  // Update segments
-  const targetCount = calcSegmentCount(player.kb);
-  // Add segment at head
-  player.segments.unshift({ x: player.headX, y: player.headY });
-  // Trim or pad
-  while (player.segments.length > targetCount) player.segments.pop();
-  while (player.segments.length < targetCount) {
-    const last = player.segments[player.segments.length - 1];
-    player.segments.push({ x: last.x, y: last.y });
-  }
+  // Update segments. The body is re-sampled along the path the head has
+  // travelled (see updateBody) so its length stays proportional to the
+  // worm's mass instead of shrinking to the fixed per-tick speed.
+  updateBody(player);
 }
 
 // ─── Kill processing ───────────────────────────────────────────────────────
@@ -550,7 +620,7 @@ function buildInventoryPacket(topPlayers, me) {
 
   const w = new BinaryWriter(32 + entries.length * 8);
   w.writeUint8(3);
-  w.writeInt16(world.players.size);   // xi -- online player count
+  w.writeInt16(world.realPlayerCount());   // xi -- online player count (bots excluded)
   w.writeInt16(myRank);               // mf -- my rank (Int16)
   w.writeInt8(entries.length);        // gd count (Int8 signed, g.f() = getInt8)
   for (const p of entries) {

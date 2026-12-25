@@ -130,19 +130,46 @@ module.exports = {
   MAX_SEGMENTS: 200,
   
   // Bots (testing only)
-  // Server-side worms with no socket. They wander, eat, dodge the wall and
-  // each other, and respawn when they die. The arena is kept at BOT_COUNT
-  // worms total: each real player that joins replaces one bot.
-  BOT_COUNT: 20,
-  // Cap bot length so bot bodies stay small. Every live worm's full segment
-  // array is broadcast to every real client every tick, so letting 20 bots
-  // grow to the 200-segment cap would multiply packet size and CPU for no
-  // benefit. kb 5 is ~16 segments (see calcSegmentCount).
-  BOT_MAX_KB: 5,
+  // Server-side worms with no socket. They run through the exact same
+  // movement, eating and collision code as real worms -- only steering is
+  // bot-specific. BOT_COUNT bots are kept alive at all times, independently of
+  // how many humans are connected (a human no longer replaces a bot).
+  BOT_COUNT: 35,
+  // Spawn mass, in score points (the number the HUD shows: score = kb * 50).
+  // Every bot starts big, at a random mass in this range, and its length
+  // follows from that mass (calcSegmentCount).
+  BOT_MASS_MIN: 50000,
+  BOT_MASS_MAX: 80000,
+  // A dead bot is replaced after this delay, so the arena returns to
+  // BOT_COUNT worms without a respawn storm.
+  BOT_RESPAWN_DELAY_MS: 4000,
+  // Bots stop growing here (the top of the spawn range) so a long test run
+  // cannot turn their bodies into an ever-growing food/packet source.
+  // 80000 points / 50 = 1600 kb, which already reaches the MAX_SEGMENTS cap.
+  BOT_MAX_KB: 1600,
   BOT_WALL_MARGIN: 80,      // start steering back toward the centre this far from the wall
   BOT_AVOID_RADIUS: 60,     // steer away from other worms inside this distance
   BOT_FOOD_SEARCH: 220,     // furthest distance a bot looks for a food target
   BOT_RETARGET_MS: 900,     // how often a bot picks a new food target
+  // Cap on how far a bot's heading may swing per tick. The steering forces
+  // flip direction as a bot passes close to a body; snapping to the raw
+  // result every tick made the head zigzag, which reads as jitter and also
+  // shortens the body (it is sampled along the head path).
+  BOT_MAX_TURN_PER_TICK: 0.1,
+  // Boost bursts: a bot holds boost for a random slice of this range, then
+  // waits a random cooldown before the next burst.
+  BOT_BOOST_MIN_MS: 350,
+  BOT_BOOST_MAX_MS: 1200,
+  BOT_BOOST_COOLDOWN_MIN_MS: 3000,
+  BOT_BOOST_COOLDOWN_MAX_MS: 9000,
+
+  // Score conversion: every score display is floor(kb * 50).
+  SCORE_PER_KB: 50,
+
+  // TESTE: toda comida espalhada pelo mapa vale isto em pontos/massa ao ser
+  // comida. 0 = comportamento normal (sorteio de 1-5 pontos).
+  // VOLTAR DEPOIS: mudar para 0.
+  FOOD_VALUE: 100000,
 
   // Auth
   GOOGLE_CLIENT_ID: '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',

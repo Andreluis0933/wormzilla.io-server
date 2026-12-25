@@ -236,8 +236,17 @@ function checkAbilityCollision(player, world) {
 
 // ─── Worm-to-worm collision ────────────────────────────────────────────────
 
+// Slither.io rule: a head that touches another worm's body dies. Contact is
+// tested against the sum of both radii (head + body segment) with a little
+// slack, so the sprites only have to touch, not overlap halfway.
+const BODY_CONTACT_SLACK = 0.8;
+
 /**
  * Returns array of kill events: { victim: Player, killer: Player|null, headshot: boolean }
+ *
+ * A worm never dies on its own body -- only on another worm's. The other
+ * worm's head segment (index 0) is excluded from the body test; head-on
+ * meetings are handled separately as a mutual headshot.
  */
 function checkWormCollisions(world) {
   const players = Array.from(world.players.values()).filter(p => !p.dead && !p.spectating);
@@ -255,41 +264,40 @@ function checkWormCollisions(world) {
       continue;
     }
 
+    const headRadius = A.getRadius();
+
     for (let j = 0; j < players.length; j++) {
-      if (i === j) continue;
+      if (i === j) continue; // never collide with itself
       const B = players[j];
       if (B.dead) continue;
 
-      // A's head vs B's head (head-on collision)
-      const headR2 = (A.getRadius() + B.getRadius()) * 0.5;
-      const headD2 = dist2(A.headX, A.headY, B.headX, B.headY);
+      const bodyR = B.getRadius();
 
-      if (headD2 < headR2 * headR2) {
+      // A's head vs B's head (head-on collision)
+      const headR = (headRadius + bodyR) * 0.5;
+
+      if (dist2(A.headX, A.headY, B.headX, B.headY) < headR * headR) {
         // Both die (head-to-head), but we process only once
-        if (!A.dead && !B.dead) {
-          kills.push({ victim: A, killer: B, headshot: true });
-          kills.push({ victim: B, killer: A, headshot: true });
-          A.dead = true;
-          B.dead = true;
-        }
-        continue;
+        kills.push({ victim: A, killer: B, headshot: true });
+        kills.push({ victim: B, killer: A, headshot: true });
+        A.dead = true;
+        B.dead = true;
+        break;
       }
 
-      // A's head vs B's body segments (skip first 5 segments of B near head)
-      const bodyR = B.getRadius();
-      const bodyR2 = bodyR * bodyR;
-      const skipSegs = Math.min(5, B.segments.length);
+      // A's head vs B's body, skipping B's head segment (index 0).
+      const hitR = (headRadius + bodyR) * BODY_CONTACT_SLACK;
+      const hitR2 = hitR * hitR;
 
-      for (let s = skipSegs; s < B.segments.length; s++) {
+      for (let s = 1; s < B.segments.length; s++) {
         const seg = B.segments[s];
-        if (dist2(A.headX, A.headY, seg.x, seg.y) < bodyR2) {
-          if (!A.dead) {
-            kills.push({ victim: A, killer: B, headshot: false });
-            A.dead = true;
-          }
+        if (dist2(A.headX, A.headY, seg.x, seg.y) < hitR2) {
+          kills.push({ victim: A, killer: B, headshot: false });
+          A.dead = true;
           break;
         }
       }
+      if (A.dead) break;
     }
   }
 
