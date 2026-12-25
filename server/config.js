@@ -172,18 +172,21 @@ module.exports = {
   FOOD_VALUE: 100000,
 
   // Auth
-  GOOGLE_CLIENT_ID: '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
+  // Google OAuth2 (authorization code flow). Both values come from Google
+  // Cloud Console > APIs & Services > Credentials > OAuth client (Web
+  // application). Set them as environment variables on the host; the literal
+  // below is the legacy client used by /api/google_login only, so that the old
+  // ID-token endpoints keep working when the env vars are missing.
+  GOOGLE_CLIENT_ID: envValue('GOOGLE_CLIENT_ID')
+    || '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
+  // trim() + quote stripping: a pasted secret with a trailing newline or
+  // surrounding quotes makes Google answer invalid_client even though the
+  // value "looks" right in the dashboard.
+  GOOGLE_CLIENT_SECRET: envValue('GOOGLE_CLIENT_SECRET'),
+  // Optional override; defaults to <RENDER_EXTERNAL_URL or request origin>/api/auth/google/callback
+  GOOGLE_REDIRECT_URI: envValue('GOOGLE_REDIRECT_URI'),
   TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', // Replace with real secret
   TURNSTILE_VERIFY_URL: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
-
-  // Discord OAuth2 (set these as environment variables on the host).
-  // trim() + quote stripping: a pasted secret with a trailing newline or
-  // surrounding quotes makes Discord answer invalid_client even though the
-  // value "looks" right in the dashboard.
-  DISCORD_CLIENT_ID: envValue('DISCORD_CLIENT_ID'),
-  DISCORD_CLIENT_SECRET: envValue('DISCORD_CLIENT_SECRET'),
-  // Optional override; defaults to <RENDER_EXTERNAL_URL or request origin>/api/auth/discord/callback
-  DISCORD_REDIRECT_URI: envValue('DISCORD_REDIRECT_URI'),
   
   // Token
   TOKEN_EXPIRE_DAYS: 30,

@@ -17,7 +17,7 @@ services:
     rootDir: server
     buildCommand: npm install
     startCommand: npm start
-    # /ads responde 200 sem tocar no banco nem no Discord; serve como health check.
+    # /ads responde 200 sem tocar no banco nem no login; serve como health check.
     healthCheckPath: /ads
     envVars:
       # Persistência: database.js carrega e grava a imagem do SQLite neste Postgres.
@@ -27,12 +27,20 @@ services:
         fromDatabase:
           name: wormzilla-db
           property: connectionString
-      # Nomes apenas: preencha os valores no painel (Environment).
-      - key: DISCORD_CLIENT_ID
+      # Login com Google: nomes apenas, preencha os valores no painel
+      # (Environment). Pegue os dois no Google Cloud Console:
+      # APIs & Services > Credentials > OAuth client ID (Web application).
+      #   GOOGLE_CLIENT_ID      = Client ID
+      #   GOOGLE_CLIENT_SECRET  = Client secret
+      # O redirect autorizado a cadastrar nesse client e:
+      #   https://<url-do-servico>.onrender.com/api/auth/google/callback
+      # (a rota /api/auth/google/status mostra o valor exato que o servidor usa)
+      - key: GOOGLE_CLIENT_ID
         sync: false
-      - key: DISCORD_CLIENT_SECRET
+      - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: DISCORD_REDIRECT_URI
+      # Opcional: so defina se quiser fixar o redirect_uri manualmente.
+      - key: GOOGLE_REDIRECT_URI
         sync: false
       # Opcional: 'disable' desliga o SSL na conexão com o Postgres.
       - key: PGSSL

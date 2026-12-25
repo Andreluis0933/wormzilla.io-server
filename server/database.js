@@ -122,6 +122,8 @@ async function init() {
       discord_id TEXT UNIQUE,
       username TEXT UNIQUE NOT NULL,
       mail TEXT,
+      google_name TEXT,
+      google_picture TEXT,
       level INTEGER DEFAULT 1,
       kills INTEGER DEFAULT 0,
       headshots INTEGER DEFAULT 0,
@@ -180,6 +182,29 @@ async function init() {
     }
   } catch (e) {
     console.error('[DB] discord_id verification failed:', e.message);
+  }
+
+  // Migration: Google profile fields (display name + photo URL). Added on the
+  // first boot of a DB created before Google sign-in; both are optional, so
+  // guests and pre-existing accounts simply keep NULL.
+  for (const col of ['google_name', 'google_picture']) {
+    try {
+      db.run(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
+    } catch (e) {
+      if (!/duplicate column|already exists/i.test(e.message || '')) {
+        console.error(`[DB] ${col} migration failed:`, e.message);
+      }
+    }
+  }
+  saveDb();
+  try {
+    const info = db.exec('PRAGMA table_info(users)');
+    const cols = info && info[0] ? info[0].values.map((r) => r[1]) : [];
+    const missing = ['google_name', 'google_picture'].filter((c) => !cols.includes(c));
+    if (missing.length) console.error('[DB] Google profile columns MISSING after migration:', missing.join(','));
+    else console.log('[DB] google_name/google_picture columns ready');
+  } catch (e) {
+    console.error('[DB] Google profile column verification failed:', e.message);
   }
 
   // Idempotent: only rows still on the old UUID format are rewritten, so an
@@ -318,7 +343,7 @@ function ensureOwnerVip() {
 
 // ─── User creation ─────────────────────────────────────────────────────────
 
-function createUser({ google_id, discord_id, username, mail }) {
+function createUser({ google_id, discord_id, username, mail, google_name, google_picture }) {
   const user_id = generateUserId();
   const token = uuidv4();
   const now = new Date();
@@ -326,11 +351,27 @@ function createUser({ google_id, discord_id, username, mail }) {
   const texp = expires.toISOString();
 
   run(`
-    INSERT INTO users (user_id, token, google_id, discord_id, username, mail, token_expires, texp, owned_skins)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `, [user_id, token, google_id || null, discord_id || null, username, mail || null, expires.toISOString(), texp, JSON.stringify(['1'])]);
+    INSERT INTO users (user_id, token, google_id, discord_id, username, mail,
+                       google_name, google_picture, token_expires, texp, owned_skins)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [user_id, token, google_id || null, discord_id || null, username, mail || null,
+      google_name || null, google_picture || null, expires.toISOString(), texp, JSON.stringify(['1'])]);
 
   return findByToken(token);
+}
+
+// Refreshes the stored Google profile (display name, photo URL, e-mail) without
+// touching the in-game username or any progression field.
+function updateGoogleProfile(user_id, { name, picture, mail } = {}) {
+  const sets = [];
+  const params = [];
+  if (name) { sets.push('google_name = ?'); params.push(String(name).slice(0, 100)); }
+  if (picture) { sets.push('google_picture = ?'); params.push(String(picture).slice(0, 500)); }
+  if (mail) { sets.push('mail = ?'); params.push(String(mail).slice(0, 200)); }
+  if (!sets.length) return;
+  params.push(user_id);
+  run(`UPDATE users SET ${sets.join(', ')} WHERE user_id = ?`, params);
+  saveDb();
 }
 
 // ─── Stats update ──────────────────────────────────────────────────────────
@@ -410,6 +451,8 @@ function formatUserResponse(user, servers = []) {
     token: user.token,
     mail: user.mail,
     username: user.username,
+    google_name: user.google_name || null,
+    google_picture: user.google_picture || null,
     level: user.level,
     kills: user.kills,
     headshots: user.headshots,
@@ -449,6 +492,7 @@ module.exports = {
   findByUsername,
   findByUserId,
   createUser,
+  updateGoogleProfile,
   generateUserId,
   migrateUserIds,
   updateStats,

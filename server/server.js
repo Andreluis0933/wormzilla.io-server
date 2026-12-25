@@ -11,8 +11,7 @@ const cfg = require('./config');
 const db = require('./database');
 const { encodeResponse } = require('./protocol');
 const { verifyGoogleJWT, verifyTurnstile, validateUsername,
-        discordAuthorizeUrl, exchangeDiscordCode, fetchDiscordUser,
-        discordRateLimitRemainingMs } = require('./auth');
+        googleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } = require('./auth');
 const { startGameServer, createSession, getPlayerCount } = require('./gameServer');
 
 // ─── Init (async startup) ──────────────────────────────────────────────────
@@ -20,7 +19,7 @@ const { startGameServer, createSession, getPlayerCount } = require('./gameServer
 
 const app = express();
 // Render terminates TLS in front of the app; trust the proxy so req.protocol
-// (used to build the Discord redirect URI) is https.
+// (used to build the OAuth redirect URI) is https.
 app.set('trust proxy', true);
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -35,16 +34,17 @@ function publicBaseUrl(req) {
   return `${req.protocol}://${req.get('host')}`;
 }
 
-function discordRedirectUri(req) {
-  const fixed = (cfg.DISCORD_REDIRECT_URI || '').trim();
+function googleRedirectUri(req) {
+  const fixed = (cfg.GOOGLE_REDIRECT_URI || '').trim();
   if (fixed) return fixed;
   // Prefer Render's canonical URL over the request Host header: the Host can
-  // differ between the authorize click and the callback (custom domain, www,
-  // mobile in-app browser), and Discord rejects the code exchange unless the
-  // redirect_uri is byte-for-byte the one used to authorize.
+  // differ between the authorize click and the callback (www vs apex, mobile
+  // in-app browser), and Google rejects the code exchange with
+  // redirect_uri_mismatch unless the redirect_uri is byte-for-byte the one
+  // used to authorize.
   const render = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
-  if (render) return `${render.startsWith('http') ? render : `https://${render}`}/api/auth/discord/callback`;
-  return `${publicBaseUrl(req)}/api/auth/discord/callback`;
+  if (render) return `${render.startsWith('http') ? render : `https://${render}`}/api/auth/google/callback`;
+  return `${publicBaseUrl(req)}/api/auth/google/callback`;
 }
 
 // Basic hardening headers. No CSP: the page intentionally loads Google Ads,
@@ -297,107 +297,92 @@ app.post('/api/guest_login/', rateLimit, upload.none(), (req, res) => {
   }
 });
 
-// ─── Discord OAuth2 login ──────────────────────────────────────────────────
+// ─── Google OAuth2 login ───────────────────────────────────────────────────
 
 // Short-lived CSRF state tokens (single-instance server).
 // The redirect_uri used in the authorize request is stored with the state so
-// the token exchange sends back byte-for-byte the same value: Discord rejects
-// the exchange with invalid_grant ("Invalid OAuth2 redirect_uri") whenever the
-// two differ, which is what happens when the callback arrives on a different
-// host/proto than the one that started the flow (proxy, www vs apex, mobile
-// in-app browser, etc.).
-const discordStates = new Map();
-const DISCORD_STATE_TTL_MS = 10 * 60 * 1000;
+// the token exchange sends back byte-for-byte the same value: Google answers
+// redirect_uri_mismatch whenever the two differ, which is what happens when the
+// callback arrives on a different host/proto than the one that started the
+// flow (proxy, www vs apex, mobile in-app browser, etc.).
+const oauthStates = new Map();
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 // A state can be presented more than once for a short grace window: mobile
 // browsers/WebViews and custom tabs frequently request the callback URL twice
 // (prefetch/speculative load, intent hand-off). Replaying the state within
 // this window is idempotent because the code itself is redeemed only once.
-const DISCORD_STATE_REPLAY_MS = 60 * 1000;
-// code -> { issuedAt, promise } so a duplicate callback reuses the same token
-// instead of redeeming an already-used code (Discord answers invalid_grant).
-const discordCodeExchanges = new Map();
-const DISCORD_CODE_TTL_MS = 5 * 60 * 1000;
+const OAUTH_STATE_REPLAY_MS = 60 * 1000;
+// code -> { issuedAt, promise } so a duplicate callback reuses the same result
+// instead of redeeming an already-used code (Google answers invalid_grant).
+const oauthCodeExchanges = new Map();
+const OAUTH_CODE_TTL_MS = 5 * 60 * 1000;
 
 // Non-secret diagnostic shown on the error page and in the logs, so the real
-// Discord failure (invalid_client, invalid_grant, ...) is visible without
-// exposing the client secret, the code, or the token.
-function discordFailureReason(t) {
-  if (t.status === 429 || t.reason === 'rate_limited') return 'rate_limited';
+// Google failure (invalid_client, redirect_uri_mismatch, ...) is visible
+// without exposing the client secret, the code, or the tokens.
+function googleFailureReason(t) {
   if (t.reason === 'network') return 'network';
-  if (t.error && t.error !== 'unknown_error') {
+  if (t.error) {
     return String(t.error).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'unknown_error';
   }
-  const m = String(t.message || '').toLowerCase();
-  const fields = Array.isArray(t.fields) ? t.fields : [];
-  if (fields.includes('client_id') || /snowflake|client_id/.test(m)) return 'client_id_invalid';
-  if (fields.includes('client_secret') || /client_secret/.test(m)) return 'client_secret_invalid';
-  if (fields.includes('redirect_uri') || /redirect_uri|well formed url/.test(m)) return 'redirect_uri_invalid';
-  if (fields.includes('code') || /\bcode\b/.test(m)) return 'code_invalid';
   return `http_${t.status || 0}`;
 }
 
-function discordFailureHint(t, redirectUri) {
-  if (t.status === 429 || t.reason === 'rate_limited') {
-    const sec = Math.ceil((t.retryAfterMs || 0) / 1000);
-    const wait = !sec ? 'Wait a few minutes'
-      : sec >= 120 ? `Wait about ${Math.ceil(sec / 60)} minutes`
-      : `Wait about ${sec}s`;
-    return `Discord is rate-limiting sign-in (HTTP 429). ${wait} before trying again; the server will not call Discord again until then.`;
+function googleFailureHint(t, redirectUri) {
+  if (t.reason === 'network') {
+    return 'The host could not reach accounts.google.com / oauth2.googleapis.com (DNS/firewall/outage).';
   }
-  if (t.reason === 'network') return 'The host could not reach discord.com (DNS/firewall/outage).';
-  const m = String(t.message || '').toLowerCase();
-  const fields = Array.isArray(t.fields) ? t.fields : [];
-  if (fields.includes('client_id') || /snowflake/.test(m)) {
-    return 'DISCORD_CLIENT_ID is not a valid Discord Application ID. Copy the numeric Application ID from the Developer Portal; the secret belongs in DISCORD_CLIENT_SECRET, not in the ID field.';
+  if (t.error === 'redirect_uri_mismatch') {
+    return `The redirect_uri is not registered for this OAuth client. Add exactly "${redirectUri}" under Authorized redirect URIs in Google Cloud Console > APIs & Services > Credentials.`;
   }
-  if (fields.includes('client_secret') || /client_secret/.test(m)) {
-    return 'DISCORD_CLIENT_SECRET is wrong or was reset. Copy the current secret from the Discord Developer Portal into the Render env var.';
+  if (t.error === 'invalid_client') {
+    return 'GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is wrong or was reset. Copy both from Google Cloud Console > Credentials into the Render env vars.';
   }
-  if (fields.includes('redirect_uri') || /redirect_uri|well formed url/.test(m)) {
-    return `The redirect_uri is malformed or not registered. Add exactly "${redirectUri}" (full https URL, no quotes/spaces) under OAuth2 > Redirects in the Discord Developer Portal.`;
+  if (t.error === 'invalid_grant') {
+    return 'Google rejected the authorization code (already used or expired, or the redirect_uri differs from the authorize call). Start the sign-in again from the site.';
   }
-  if (fields.includes('code') || /\bcode\b/.test(m)) {
-    return 'Discord rejected the authorization code (already used/expired, or the callback arrived twice with the same code). Start the login again from the site and check callback_seq/code_type above.';
-  }
-  if (t.error === 'invalid_client') return 'DISCORD_CLIENT_ID or DISCORD_CLIENT_SECRET is wrong/rotated. Copy both from the Discord Developer Portal into Render env vars.';
-  if (t.error === 'invalid_grant' && /redirect/i.test(t.description || t.message || '')) return `The redirect_uri is not registered for this app. Add exactly "${redirectUri}" under OAuth2 > Redirects in the Discord Developer Portal.`;
-  if (t.error === 'invalid_grant') return 'The authorization code was already redeemed or expired, or the redirect_uri differs from the authorize call.';
-  if (t.error === 'invalid_request') return 'A required OAuth2 parameter is missing or malformed.';
-  return 'See https://discord.com/developers/docs/topics/oauth2#authorization-code-grant.';
+  if (t.error === 'access_denied') return 'The Google account did not grant access.';
+  return 'See https://developers.google.com/identity/protocols/oauth2/web-server#exchange-authorization-code.';
 }
 
-function discordRateLimitRedirect(res) {
-  const sec = Math.max(1, Math.ceil(discordRateLimitRemainingMs() / 1000));
-  res.set('Retry-After', String(sec));
-  return res.redirect(`/?discord_error=token&discord_reason=rate_limited&retry_after=${sec}`);
+// Shown when the two env vars are missing, so the owner sees exactly what to
+// paste where instead of a blank 503.
+function notConfiguredPage(redirectUri) {
+  return `<!doctype html><meta charset="utf-8"><title>Google sign-in not configured</title>
+<body style="font-family:system-ui,sans-serif;background:#160b26;color:#eee;padding:32px;line-height:1.6">
+<h2 style="margin-top:0">Google sign-in is not configured yet</h2>
+<p>Set these environment variables on the host and redeploy:</p>
+<ul><li><code>GOOGLE_CLIENT_ID</code></li><li><code>GOOGLE_CLIENT_SECRET</code></li></ul>
+<p>In Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials &rarr; your OAuth client,
+register this exact redirect URI:</p>
+<p><code style="background:#2b1742;padding:6px 10px;border-radius:6px;word-break:break-all">${redirectUri}</code></p>
+<p>Guest play keeps working meanwhile: <a href="/" style="color:#8ab4f8">back to the game</a>.</p>`;
 }
 
-app.get('/api/auth/discord/status', rateLimit, (req, res) => {
-  const redirectUri = discordRedirectUri(req);
+app.get('/api/auth/google/status', rateLimit, (req, res) => {
   res.json({
-    configured: !!(cfg.DISCORD_CLIENT_ID && cfg.DISCORD_CLIENT_SECRET),
-    redirect_uri: redirectUri,
-    redirect_source: cfg.DISCORD_REDIRECT_URI
-      ? 'DISCORD_REDIRECT_URI'
+    configured: !!(cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET),
+    redirect_uri: googleRedirectUri(req),
+    redirect_source: cfg.GOOGLE_REDIRECT_URI
+      ? 'GOOGLE_REDIRECT_URI'
       : (process.env.RENDER_EXTERNAL_URL ? 'RENDER_EXTERNAL_URL' : 'request_host'),
   });
 });
 
-app.get('/api/auth/discord', (req, res) => {
-  if (!cfg.DISCORD_CLIENT_ID || !cfg.DISCORD_CLIENT_SECRET) {
-    return res.status(503).send('Discord login is not configured.');
+app.get('/api/auth/google', (req, res) => {
+  if (!cfg.GOOGLE_CLIENT_ID || !cfg.GOOGLE_CLIENT_SECRET) {
+    return res.status(503).type('html').send(notConfiguredPage(googleRedirectUri(req)));
   }
-  if (discordRateLimitRemainingMs() > 0) return discordRateLimitRedirect(res);
   const now = Date.now();
-  for (const [s, entry] of discordStates) {
-    if (now - entry.issuedAt > DISCORD_STATE_TTL_MS) discordStates.delete(s);
+  for (const [s, entry] of oauthStates) {
+    if (now - entry.issuedAt > OAUTH_STATE_TTL_MS) oauthStates.delete(s);
   }
   const state = crypto.randomBytes(16).toString('hex');
-  const redirectUri = discordRedirectUri(req);
-  discordStates.set(state, { issuedAt: now, redirectUri, usedAt: null });
+  const redirectUri = googleRedirectUri(req);
+  oauthStates.set(state, { issuedAt: now, redirectUri, usedAt: null });
 
-  return res.redirect(discordAuthorizeUrl({
-    clientId: cfg.DISCORD_CLIENT_ID,
+  return res.redirect(googleAuthorizeUrl({
+    clientId: cfg.GOOGLE_CLIENT_ID,
     redirectUri,
     state,
   }));
@@ -405,108 +390,86 @@ app.get('/api/auth/discord', (req, res) => {
 
 // Redeem an authorization code at most once per code; concurrent or repeated
 // callbacks for the same code share the first exchange's result.
-function redeemDiscordCode(code, redirectUri) {
+function redeemGoogleCode(code, redirectUri) {
   const now = Date.now();
-  for (const [c, entry] of discordCodeExchanges) {
-    if (now - entry.issuedAt > DISCORD_CODE_TTL_MS) discordCodeExchanges.delete(c);
+  for (const [c, entry] of oauthCodeExchanges) {
+    if (now - entry.issuedAt > OAUTH_CODE_TTL_MS) oauthCodeExchanges.delete(c);
   }
 
-  const existing = discordCodeExchanges.get(code);
+  const existing = oauthCodeExchanges.get(code);
   if (existing) {
     existing.hits = (existing.hits || 0) + 1;
     return existing.promise;
   }
 
-  const promise = exchangeDiscordCode({
+  const promise = exchangeGoogleCode({
     code,
-    clientId: cfg.DISCORD_CLIENT_ID,
-    clientSecret: cfg.DISCORD_CLIENT_SECRET,
+    clientId: cfg.GOOGLE_CLIENT_ID,
+    clientSecret: cfg.GOOGLE_CLIENT_SECRET,
     redirectUri,
   });
 
   // Keep the result (success or failure) for the whole TTL. Deleting a failed
-  // entry made a duplicate callback send the same already-used code to Discord
-  // again; Discord then answered "Invalid code", hiding the first real error.
-  discordCodeExchanges.set(code, { issuedAt: now, promise, hits: 0 });
+  // entry made a duplicate callback send the same already-used code to Google
+  // again; Google then answered "invalid_grant", hiding the first real error.
+  oauthCodeExchanges.set(code, { issuedAt: now, promise, hits: 0 });
   return promise;
 }
 
-app.get('/api/auth/discord/callback', async (req, res) => {
+app.get('/api/auth/google/callback', async (req, res) => {
   try {
-    if (!cfg.DISCORD_CLIENT_ID || !cfg.DISCORD_CLIENT_SECRET) {
-      return res.status(503).send('Discord login is not configured.');
+    if (!cfg.GOOGLE_CLIENT_ID || !cfg.GOOGLE_CLIENT_SECRET) {
+      return res.status(503).type('html').send(notConfiguredPage(googleRedirectUri(req)));
     }
     const { code, state, error, error_description: errorDescription } = req.query;
-    const codeType = Array.isArray(code) ? 'array' : typeof code;
-    const codeLen = typeof code === 'string' ? code.length : 0;
 
     if (error) {
-      // Discord itself refused the authorization (user cancelled, etc.).
-      console.warn('[Discord] authorization denied:', { error, error_description: errorDescription });
-      return res.redirect('/?discord_error=denied');
+      // Google itself refused the authorization (user cancelled, etc.).
+      console.warn('[Google] authorization denied:', { error, error_description: errorDescription });
+      return res.redirect('/?google_error=denied');
     }
 
-    const entry = typeof state === 'string' ? discordStates.get(state) : null;
+    const entry = typeof state === 'string' ? oauthStates.get(state) : null;
     const now = Date.now();
-    if (!code || typeof code !== 'string' || !entry || now - entry.issuedAt > DISCORD_STATE_TTL_MS) {
-      console.warn('[Discord] callback rejected: unknown/expired state or invalid code', {
+    if (!code || typeof code !== 'string' || !entry || now - entry.issuedAt > OAUTH_STATE_TTL_MS) {
+      console.warn('[Google] callback rejected: unknown/expired state or invalid code', {
         has_code: !!code,
-        code_type: codeType,
-        code_len: codeLen,
+        code_type: Array.isArray(code) ? 'array' : typeof code,
         has_state: !!state,
-        state_type: Array.isArray(state) ? 'array' : typeof state,
       });
-      return res.redirect('/?discord_error=state');
+      return res.redirect('/?google_error=state');
     }
-    if (entry.usedAt && now - entry.usedAt > DISCORD_STATE_REPLAY_MS) {
-      console.warn('[Discord] callback rejected: state replayed after grace window');
-      return res.redirect('/?discord_error=state');
+    if (entry.usedAt && now - entry.usedAt > OAUTH_STATE_REPLAY_MS) {
+      console.warn('[Google] callback rejected: state replayed after grace window');
+      return res.redirect('/?google_error=state');
     }
-    if (discordRateLimitRemainingMs() > 0) return discordRateLimitRedirect(res);
     const replayed = !!entry.usedAt;
     entry.usedAt = entry.usedAt || now;
     entry.callbacks = (entry.callbacks || 0) + 1;
-    console.warn('[Discord] callback accepted', {
-      seq: entry.callbacks,
-      code_type: codeType,
-      code_len: codeLen,
-      state_age_ms: now - entry.issuedAt,
-      replayed,
-    });
 
-    const tokenData = await redeemDiscordCode(code, entry.redirectUri);
+    const tokenData = await redeemGoogleCode(code, entry.redirectUri);
     if (!tokenData.ok) {
-      const reason = discordFailureReason(tokenData);
-      const exchange = discordCodeExchanges.get(code);
-      console.error('[Discord] token exchange failed', {
+      const reason = googleFailureReason(tokenData);
+      const exchange = oauthCodeExchanges.get(code);
+      console.error('[Google] token exchange failed', {
         reason,
         http_status: tokenData.status,
         error: tokenData.error,
         error_description: tokenData.description,
-        message: tokenData.message,
-        fields: tokenData.fields,
-        retry_after_ms: tokenData.retryAfterMs || 0,
-        global: !!tokenData.global,
         redirect_uri: entry.redirectUri,
         callback_seq: entry.callbacks,
-        code_len: codeLen,
         cached_hits: exchange ? exchange.hits : 0,
-        hint: discordFailureHint(tokenData, entry.redirectUri),
+        hint: googleFailureHint(tokenData, entry.redirectUri),
       });
-      if (reason === 'rate_limited') return discordRateLimitRedirect(res);
-      return res.redirect(`/?discord_error=token&discord_reason=${encodeURIComponent(reason)}`);
+      return res.redirect(`/?google_error=token&google_reason=${encodeURIComponent(reason)}`);
     }
 
-    const du = await fetchDiscordUser(tokenData.token.access_token);
-    if (!du || !du.id) {
-      if (discordRateLimitRemainingMs() > 0) return discordRateLimitRedirect(res);
-      return res.redirect('/?discord_error=user');
-    }
+    const profile = await fetchGoogleUser(tokenData.token.access_token);
+    if (!profile) return res.redirect('/?google_error=user');
 
-    let user = db.findByDiscordId(String(du.id));
+    let user = db.findByGoogleId(profile.id);
     if (!user) {
-      let base = (du.global_name || du.username || 'Player')
-        .replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16);
+      let base = String(profile.name || 'Player').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16);
       if (base.length < 3) base = (base + 'Player').slice(0, 16);
       let username = base;
       let n = 1;
@@ -514,14 +477,26 @@ app.get('/api/auth/discord/callback', async (req, res) => {
         username = `${base.slice(0, 12)}_${n++}`;
       }
       user = db.createUser({
-        discord_id: String(du.id),
+        google_id: profile.id,
         username,
-        mail: du.email || null,
+        mail: profile.email,
+        google_name: profile.name || null,
+        google_picture: profile.picture || null,
       });
+    } else {
+      // Name and photo live in the Google account and can change there; keep
+      // the stored copy fresh on every sign-in. The in-game username is NOT
+      // touched: players may have customised it.
+      db.updateGoogleProfile(user.user_id, {
+        name: profile.name,
+        picture: profile.picture,
+        mail: profile.email,
+      });
+      user = db.findByUserId(user.user_id) || user;
     }
 
     if (user.is_banned) {
-      return res.redirect('/?discord_error=banned');
+      return res.redirect('/?google_error=banned');
     }
 
     // Hand the session token to the client; it finishes login through the
@@ -531,22 +506,23 @@ app.get('/api/auth/discord/callback', async (req, res) => {
     // the page still recover the key in that case.
     const token = user.token;
     try {
-      res.cookie('wz_dk', token, {
+      res.cookie('wz_gk', token, {
         maxAge: 2 * 60 * 1000,
         path: '/',
         sameSite: 'lax',
         secure: req.protocol === 'https',
         httpOnly: false,
       });
-    } catch { /* cookies blocked: the query parameter still works */ }
+    } catch { /* cookies blocked: the fragment still works */ }
     // The session token goes in the URL fragment, not the query string: a
     // fragment is never sent to the server, so the token stays out of access
     // logs and Referer headers. The short-lived cookie is the fallback for
     // browsers/WebViews that drop fragments.
-    return res.redirect(`/#discord_key=${encodeURIComponent(token)}`);
+    console.log('[Google] sign-in ok', { user_id: user.user_id, replayed, callbacks: entry.callbacks });
+    return res.redirect(`/#google_key=${encodeURIComponent(token)}`);
   } catch (err) {
-    console.error('[/api/auth/discord/callback]', err);
-    return res.redirect('/?discord_error=server');
+    console.error('[/api/auth/google/callback]', err);
+    return res.redirect('/?google_error=server');
   }
 });
 

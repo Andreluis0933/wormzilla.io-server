@@ -418,11 +418,11 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
                 <!-- STEP 1: SIGN IN -->
                 <div id="stepGoogle" class="ha-card ha-step active">
-                  <button id="btnDiscord" type="button"
-                    onclick="window.location.href='/api/auth/discord'"
-                    style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:400px;margin:12px auto 0;height:48px;border-radius:24px;border:0;background:#5865F2;color:#fff;font-size:15px;font-weight:600;cursor:pointer;">
-                    <img src="/img/discord.webp" alt="" style="width:22px;height:22px;" />
-                    <span>Sign in with Discord</span>
+                  <button id="btnGoogle" type="button"
+                    onclick="window.location.href='/api/auth/google'"
+                    style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:400px;margin:12px auto 0;height:48px;border-radius:24px;border:1px solid #dadce0;background:#ffffff;color:#3c4043;font-size:15px;font-weight:600;cursor:pointer;">
+                    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" style="flex:0 0 auto;"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                    <span>Sign in with Google</span>
                   </button>
 
                   <button id="btnGuest" type="button"
@@ -431,14 +431,22 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
                     Play as Guest
                   </button>
 
-                  <div id="discordError" class="ha-error" role="alert"></div>
+                  <div id="authError" class="ha-error" role="alert"></div>
 
                   <div class="ha-hint">
                     Sign in to sync skins &amp; progress.
                   </div>
+                  <div class="ha-hint" style="margin-top:8px;">
+                    <a href="https://discord.gg/RUMVwCnJY6" target="_blank" rel="noopener"
+                      style="display:inline-flex;align-items:center;gap:6px;color:#8ab4f8;text-decoration:none;">
+                      <img src="/img/discord.webp" alt="" style="width:16px;height:16px;" />
+                      <span>Join our Discord community</span>
+                    </a>
+                  </div>
                   <div class="ha-hint" style="font-size:12px;line-height:1.45;margin-top:6px;">
-                    Wormdoce.io is a free browser game. Discord sign-in happens on <strong>discord.com</strong>.
-                    We never ask for your password, Discord token or 2FA code. By continuing you agree to our
+                    Wormdoce.io is a free browser game. Google sign-in happens on
+                    <strong>accounts.google.com</strong>. We never ask for your password or 2FA code.
+                    By continuing you agree to our
                     <a href="/terms.html" target="_blank" rel="noopener"
                       style="color:#8ab4f8;text-decoration:underline;">Terms</a> and
                     <a href="/privacy.html" target="_blank" rel="noopener"
@@ -466,8 +474,8 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
  
                       <div class="wz-nc-warning"
                         style="font-size: 0.85em; color: #ffcc00; margin-top: 5px; margin-bottom: 10px;">
-                        Staff-only diagnostics tool for Wormdoce.io. We never ask for your password, Discord token
-                        or 2FA code. If any page asks you for a password, it is not us.
+                        Staff-only diagnostics tool for Wormdoce.io. We never ask for your password or 2FA code.
+                        If any page asks you for a password, it is not us.
                       </div>
  
                       <div class="wz-nc-error" id="keyLoginError" style="display:none;">Invalid key. Please try again.
@@ -1790,12 +1798,12 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
   function readCookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):"";}
   function clearCookie(n){try{document.cookie=n+"=; Max-Age=0; path=/";}catch(e){}}
   function showError(msg){
-    var el=document.getElementById("discordError");
+    var el=document.getElementById("authError");
     if(!el||!msg)return;
     el.textContent=msg;
     el.className="ha-error active";
   }
-  // Leaves the #discord_key=... URL behind. This must be a real navigation
+  // Leaves the #google_key=... URL behind. This must be a real navigation
   // (location.replace), not history.replaceState()+location.reload():
   // in-app browsers/WebViews can block replaceState, and reloading while the
   // key is still in the URL re-runs this script forever (the callback's state
@@ -1807,26 +1815,21 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
 
   var p=new URLSearchParams(location.search);
   var hp=new URLSearchParams((location.hash||"").replace(/^#/,""));
-  var err=p.get("discord_error");
-  var key=p.get("discord_key")||hp.get("discord_key")||readCookie("wz_dk");
+  var err=p.get("google_error");
+  var key=p.get("google_key")||hp.get("google_key")||readCookie("wz_gk");
 
   if(err){
     var msgs={
-      denied:"Discord sign-in was cancelled.",
-      state:"Discord sign-in expired. Please try again.",
-      token:"Discord sign-in failed. Please try again.",
-      user:"Could not load your Discord profile. Please try again.",
-      server:"Discord sign-in is unavailable right now. Please try again.",
-      banned:"This Discord account is banned."
+      denied:"Google sign-in was cancelled.",
+      state:"Google sign-in expired. Please try again.",
+      token:"Google sign-in failed. Please try again.",
+      user:"Could not load your Google profile. Please try again.",
+      server:"Google sign-in is unavailable right now. Please try again.",
+      banned:"This Google account is banned."
     };
-    var reason=(p.get("discord_reason")||"").replace(/[^a-z0-9_]/g,"").slice(0,40);
+    var reason=(p.get("google_reason")||"").replace(/[^a-z0-9_]/g,"").slice(0,40);
     var text=msgs[err]||msgs.server;
-    if(err==="token"&&reason==="rate_limited"){
-      var ra=parseInt(p.get("retry_after")||"0",10);
-      if(ra>=60){var mins=Math.ceil(ra/60);text="Discord is limiting sign-in right now. Try again in about "+mins+" minute"+(mins===1?"":"s")+".";}
-      else if(ra>0){text="Discord is limiting sign-in right now. Try again in about "+ra+" seconds.";}
-      else {text="Discord is limiting sign-in right now. Try again in a few minutes.";}
-    } else if(err==="token"&&reason){ text+=" (reason: "+reason+")"; }
+    if(err==="token"&&reason){ text+=" (reason: "+reason+")"; }
     showError(text);
     // Drop the parameter from the address bar but keep this page (and the
     // message) on screen. No key means no handoff, so this cannot loop.
@@ -1838,10 +1841,10 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
   // Process each handoff once. A replayed page load (same key within a few
   // seconds) bails out instead of navigating again, so a browser that ignores
   // the navigation above can never produce an endless login loop.
-  var guardKey="wz_dk_guard", last=null;
+  var guardKey="wz_gk_guard", last=null;
   try{ last=JSON.parse(sessionStorage.getItem(guardKey)||"null"); }catch(e){ last=null; }
   if(last && last.k===key && Date.now()-last.t<8000){
-    clearCookie("wz_dk");
+    clearCookie("wz_gk");
     leaveKeyUrl();
     return;
   }
@@ -1855,14 +1858,14 @@ window.__h82AlnkH6D91__("WyJwdWItOTk0MDU5MjQ4MzM5OTczNSIsW251bGwsbnVsbCxudWxsLCJ
     obj["1ak"]=key;obj["1r"]=238;
     localStorage.setItem("wtr_config",enc(JSON.stringify(obj)));
     saved=true;
-  }catch(e){try{console.warn("discord bridge",e);}catch(_){}}
+  }catch(e){try{console.warn("google bridge",e);}catch(_){}}
 
-  clearCookie("wz_dk");
+  clearCookie("wz_gk");
 
   if(!saved){
     // Storage is blocked (private mode / hardened WebView). Stay here with a
     // message instead of navigating away and silently losing the login.
-    showError("Your browser blocked local storage, so the Discord login could not be saved. Allow storage for this site and try again.");
+    showError("Your browser blocked local storage, so the Google login could not be saved. Allow storage for this site and try again.");
     return;
   }
   leaveKeyUrl();
