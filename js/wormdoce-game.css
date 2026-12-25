@@ -1,0 +1,301 @@
+/* Wormdoce arena HUD — original styles for the canvas arena client. */
+
+.wd-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 22500;
+  pointer-events: none;
+  color: #f4ecff;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.wd-hud[hidden] { display: none !important; }
+
+.wd-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 22100;
+  background: #05040c;
+  touch-action: none;
+}
+
+/* In-game the arena client owns the stage: the legacy renderer canvas stays
+   in the DOM (menu/login keep using it) but must not paint over ours. */
+.app.in-game #gameCanvas { visibility: hidden !important; }
+
+/* ── Score / mass ─────────────────────────────────────────────────────── */
+
+.wd-score {
+  position: absolute;
+  left: clamp(12px, 2vw, 34px);
+  bottom: clamp(12px, 2vw, 30px);
+  padding: 10px 18px 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(31, 13, 48, .82), rgba(13, 7, 22, .72));
+  border: 1.5px solid rgba(255, 170, 78, .55);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .12);
+  backdrop-filter: blur(7px);
+  min-width: 138px;
+}
+
+.wd-score-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  color: #ffc46b;
+  text-transform: uppercase;
+}
+
+.wd-score-val {
+  font-size: clamp(26px, 3.4vw, 40px);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -.02em;
+  text-shadow: 0 2px 18px rgba(255, 142, 46, .45);
+}
+
+.wd-mass {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: #bfa9de;
+}
+
+/* ── Ranking + minimap (right side) ───────────────────────────────────── */
+
+.wd-side {
+  position: absolute;
+  right: clamp(12px, 1.4vw, 26px);
+  top: clamp(12px, 1.4vw, 24px);
+  bottom: clamp(12px, 1.4vw, 24px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.wd-board {
+  width: clamp(196px, 17vw, 246px);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(29, 12, 44, .84), rgba(12, 6, 21, .76));
+  border: 1.5px solid rgba(147, 96, 255, .5);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1);
+  backdrop-filter: blur(7px);
+  overflow: hidden;
+}
+
+.wd-board-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px 7px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #ffc46b;
+}
+
+.wd-online {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #a996c9;
+  text-transform: none;
+}
+
+.wd-board-list {
+  margin: 0;
+  padding: 5px 0 7px;
+  list-style: none;
+  counter-reset: wd-rank;
+}
+
+.wd-board-list li {
+  counter-increment: wd-rank;
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 2.5px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #e6dcf7;
+}
+
+.wd-board-list li::before {
+  content: counter(wd-rank);
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #8c7ab0;
+  text-align: right;
+}
+
+.wd-board-list li.wd-me {
+  background: linear-gradient(90deg, rgba(255, 166, 62, .22), rgba(255, 166, 62, 0));
+  color: #ffdca4;
+}
+
+.wd-board-list li.wd-me::before { color: #ffc46b; }
+
+.wd-board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wd-board-score {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: #9de8c4;
+}
+
+.wd-board-list li.wd-me .wd-board-score { color: #ffdca4; }
+
+.wd-map {
+  position: relative;
+  width: clamp(132px, 12vw, 176px);
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(24, 10, 38, .86), rgba(9, 5, 17, .8));
+  border: 1.5px solid rgba(147, 96, 255, .42);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08);
+  backdrop-filter: blur(6px);
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.wd-map canvas { width: 100%; height: 100%; display: block; }
+
+.wd-map-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  text-align: center;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: .22em;
+  color: #8b78ad;
+}
+
+/* ── Abilities + turbo ────────────────────────────────────────────────── */
+
+.wd-abilities {
+  position: absolute;
+  left: clamp(12px, 2vw, 34px);
+  bottom: calc(clamp(12px, 2vw, 30px) + 86px);
+  display: flex;
+  gap: 8px;
+}
+
+.wd-ability {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 7px;
+  border-radius: 999px;
+  background: rgba(18, 9, 29, .8);
+  border: 1px solid rgba(255, 255, 255, .16);
+  font-size: 11px;
+  font-weight: 800;
+  color: #efe4ff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+}
+
+.wd-ability i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 900;
+  color: #12071d;
+}
+
+.wd-boost {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(14px, 2.2vw, 28px);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  border: 1.5px solid rgba(255, 190, 120, .5);
+  border-radius: 999px;
+  padding: 9px 24px;
+  font: 900 12px/1 Inter, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #2a1104;
+  background: linear-gradient(180deg, #ffcf7d, #ff9a2e);
+  box-shadow: 0 8px 24px rgba(255, 140, 40, .35);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform .08s ease, box-shadow .12s ease, filter .12s ease;
+}
+
+.wd-boost:active,
+.wd-boost.wd-on {
+  transform: translateX(-50%) scale(.95);
+  filter: brightness(1.12);
+  box-shadow: 0 0 26px rgba(255, 170, 60, .75);
+}
+
+.wd-hint {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(62px, 6vw, 82px);
+  transform: translateX(-50%);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: rgba(232, 220, 250, .62);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .8);
+  animation: wd-hint-fade 7s ease forwards;
+}
+
+@keyframes wd-hint-fade {
+  0%, 62% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.wd-toast {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  padding: 9px 18px;
+  border-radius: 12px;
+  background: rgba(48, 12, 24, .92);
+  border: 1px solid rgba(255, 112, 112, .5);
+  color: #ffd9d9;
+  font-size: 12.5px;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+
+.wd-toast.wd-show { opacity: 1; }
+
+@media (max-width: 720px) {
+  .wd-score { min-width: 104px; padding: 7px 12px 9px; }
+  .wd-score-val { font-size: 24px; }
+  .wd-board { width: 150px; }
+  .wd-board-list li { font-size: 10.5px; padding: 1.5px 9px; grid-template-columns: 16px 1fr auto; }
+  .wd-board-head { padding: 6px 9px 5px; font-size: 9.5px; }
+  .wd-map { width: 96px; padding: 6px; }
+  .wd-hint { display: none; }
+  .wd-boost { padding: 7px 18px; font-size: 10.5px; }
+}

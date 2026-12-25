@@ -23,7 +23,7 @@ module.exports = {
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
 
   // Food
-  FOOD_COUNT_MAX: 5000,
+  FOOD_COUNT_MAX: 30000,
   // NOTE: must match the client's actual portionDict food-id range, decoded
   // from media/registry.wormzilla -- the real registry only defines food
   // texture ids 0-33 (34 entries: "food_0".."food_33"). Ability orb textures
@@ -86,28 +86,18 @@ module.exports = {
   MAGNET_EATS_PER_TICK: 4,
   
   // Movement
-  // The client has NO independent movement simulation -- it is a pure
-  // authoritative-server renderer: it sends only angle+boost (see fr() in
-  // 0tEwHoKWpm.js, called every 20ms from setInterval) and renders whatever
-  // head/segment positions the server sends back (Section 11 "yl" parser ->
-  // P.Ci(headX, headY, boost) directly on the local T.Le instance -- no
-  // client-side speed formula exists to copy a number from).
-  //
-  // What the client DOES define is segment spacing "jb" (Ye.prototype.Ze in
-  // T.Le): jb = 0.025 * (5 + 0.9 * segCount), matching calcSegmentCount()
-  // above exactly. Every server tick unshifts exactly ONE new segment at the
-  // new head position (see updatePlayerMovement below), so the distance the
-  // head travels per tick IS the gap between consecutive segments. For that
-  // gap to match the "jb" spacing the client expects between segments (the
-  // same jb its own Rj()/Ge() smoothing assumes when interpolating segment
-  // positions), per-tick speed must scale with jb -- a small ~10-segment worm
-  // (jb≈0.35) and a max ~200-segment worm (jb≈4.625) need very different
-  // absolute speeds to both look like "one segment-length per tick", which a
-  // fixed BASE_SPEED constant could never satisfy for both sizes at once.
-  // These are now multipliers on the worm's own current jb, not fixed units:
-  BASE_SPEED_FACTOR: 2.5,   // 1.0x jb per tick = head advances exactly one segment-spacing
-  BOOST_SPEED_FACTOR: 5,  // 2x jb per tick while boosting
-  BOOST_COST: 0.003,
+  // Movement is server-authoritative: the arena client only reports the
+  // pointer angle plus a turbo flag, and the server advances every head.
+  // Speeds are expressed in segment-spacing units ("jb", see collisionRadius)
+  // per tick so they stay proportional to how big a worm is drawn. Both
+  // factors use the SPAWN spacing, which keeps one world speed for every worm;
+  // the client camera pulls back as the worm grows, so a large worm looks
+  // slower on screen without being slower in the arena.
+  BASE_SPEED_FACTOR: 7.5,   // normal cruising speed
+  BOOST_SPEED_FACTOR: 15,   // turbo: ~2x normal speed
+  // Turbo drains a share of the current mass every tick, so a long worm pays
+  // more than a freshly spawned one. Clamped by BOOST_MIN_LENGTH below.
+  BOOST_COST_RATE: 0.03,    // fraction of kb per tick (~26%/s)
   // Fraction of the remaining angle error applied per tick. The flex potion
   // (ability type 1) multiplies this, then the result is clamped to 1.
   // The client prediction uses the same per-tick turn fraction, so direction
@@ -130,7 +120,7 @@ module.exports = {
   // movement, eating and collision code as real worms -- only steering is
   // bot-specific. BOT_COUNT bots are kept alive at all times, independently of
   // how many humans are connected (a human no longer replaces a bot).
-  BOT_COUNT: 35,
+  BOT_COUNT: 60,
   // Spawn mass, in score points (the number the HUD shows: score = kb * 50).
   // Bots start small enough to forage and grow naturally with the arena.
   BOT_MASS_MIN: 100,

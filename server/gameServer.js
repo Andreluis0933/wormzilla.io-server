@@ -403,13 +403,13 @@ function updatePlayerMovement(player) {
   const jb = segmentSpacing(cfg.INITIAL_LENGTH); // fixed: all worms same speed
 
   // Boost
+  // Turbo burns a share of the current mass instead of a flat slice, so the
+  // faster speed always costs something noticeable without instantly draining
+  // a freshly spawned worm.
   if (player.inputBoosting && player.kb > cfg.BOOST_MIN_LENGTH) {
     player.speed = cfg.BOOST_SPEED_FACTOR * jb;
-    player.kb -= cfg.BOOST_COST;
-    if (player.kb < cfg.BOOST_MIN_LENGTH) {
-      player.kb = cfg.BOOST_MIN_LENGTH;
-      player.inputBoosting = false;
-    }
+    player.kb = Math.max(cfg.BOOST_MIN_LENGTH, player.kb * (1 - cfg.BOOST_COST_RATE));
+    if (player.kb <= cfg.BOOST_MIN_LENGTH) player.inputBoosting = false;
   } else {
     player.speed = cfg.BASE_SPEED_FACTOR * jb;
   }

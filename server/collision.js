@@ -36,7 +36,7 @@ function checkWall(player) {
 // deliberate gameplay-feel choice to give noticeably more pickup tolerance
 // than the literal edge of the head sprite -- still scales with the worm's
 // real size, just more forgiving than touching it exactly.
-const FOOD_EAT_RADIUS_MULT = 2.5;
+const FOOD_EAT_RADIUS_MULT = 4;
 
 // Food value is whatever the piece is worth (decided at spawn: 1-5 points for
 // a candy, a slice of the victim's mass for a dead worm's chunk -- see
