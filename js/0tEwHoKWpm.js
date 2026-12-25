@@ -33961,7 +33961,7 @@ fn mainFragment(
         },
         Ve = (c1(), {}),
         zi = {
-            ["Default"]: "/bgs/bg_arena.svg",
+            ["Default"]: "/bgs/bg_default.webp",
             ["Background1"]: "/bgs/bg_1.webp",
             ["Background2"]: "/bgs/bg_2.webp",
             ["Background3"]: "/bgs/bg_3.webp",
@@ -34022,8 +34022,6 @@ fn mainFragment(
         Et[D["1c"]] || ((D["1c"] = Object.keys(Et)[0]), _e()),
         Rt[D["1ai"]] || ((D["1ai"] = Object.keys(Rt)[0]), _e()),
         zi[D["1b"]] || ((D["1b"] = Object.keys(zi)[0]), _e()));
-    D["1b"] = "Default";
-    _e();
     var n1,
         PS,
         Wh,
@@ -34408,6 +34406,7 @@ fn mainFragment(
             x = B("#gift-general-error"),
             P = B("#gift-success-msg"),
             w = B("#openKeyLogin"),
+            R = B("#btnGoogleAlt"),
             I = new URLSearchParams(window.location.search).get("mobile_platform"),
             N = [],
             V =
@@ -34416,6 +34415,11 @@ fn mainFragment(
                 I === "ios" &&
                     (ae(s, "ios"),
                     (k.Eh = 2),
+                    $(R, "click", () => {
+                        ve["webkit"]["messageHandlers"]["iosListener"]["postMessage"]({
+                            ["action"]: "loginGoogle"
+                        });
+                    }),
                     (Kt = !0)),
                 null),
             Q =
@@ -34966,6 +34970,16 @@ fn mainFragment(
             } catch {
                 k.kg = 1;
             }
+            k.Eh !== 2 &&
+                (await new Promise((h, p) => {
+                    var _ = document.createElement("script");
+                    ((_.src = "https://accounts.google.com/gsi/client"),
+                        (_.async = !0),
+                        (_.onload = h),
+                        (_.onerror = p),
+                        document.head.appendChild(_));
+                }),
+                ($h = Hi("google")));
             let i = B(".announce-container"),
                 e = B(".announce-text");
             var t, r, s, n, a, c, l, u, d, f, b, m;
@@ -35170,15 +35184,6 @@ fn mainFragment(
                     (this.Ra = new Float32Array(400)),
                     (this.Y = new Float32Array(400)),
                     (this.V = this.ba = this.qa = this.rj = null),
-                    // pd: this worm is driven by local prediction instead of
-                    // the authoritative position (only the local player).
-                    // snaps: server segment snapshots used to interpolate the
-                    // motion of every other worm between two ticks.
-                    (this.pd = !1),
-                    (this.predInit = !1),
-                    (this.predX = this.predY = this.predA = 0),
-                    (this.srvX = this.srvY = 0),
-                    (this.snaps = []),
                     this.hh());
             }
             function st(h, p, _, g, x) {
@@ -36213,30 +36218,12 @@ fn mainFragment(
                             try {
                                 var h = await ve["fetch"]("/media/registry.wormzilla"),
                                     p = JSON.parse(o(await h.text()));
-                                p["1"]["0"] = "/images/portions-candy.svg";
                                 this.eo(p);
                             } catch {
                                 this.Pn();
                             }
                     }),
                     (K.prototype.eo = function (h) {
-                        const candySkinNames = [
-                            "Morango", "Chiclete", "Pirulito", "Chocolate", "Marshmallow",
-                            "Caramelo", "Jujuba", "Bombom", "Trufa", "Suspiro",
-                            "Algodão-doce", "Toffee", "Paçoca", "Brigadeiro", "Beijinho",
-                            "Goiabada", "Bala azeda", "Pastilha", "Confete", "Menta",
-                            "Cereja", "Framboesa", "Baunilha", "Limão", "Amora",
-                            "Laranja", "Pêssego", "Macaron", "Cupcake", "Goma",
-                            "Doce de leite", "Pé de moleque", "Mel", "Gelatina"
-                        ];
-                        h["skinArrayDict"].forEach((skin, index) => {
-                            skin["name"] = `${candySkinNames[index % candySkinNames.length]} ${index + 1}`;
-                        });
-                        h["4"].forEach((category, index) => {
-                            const suffix = Math.floor(index / candySkinNames.length);
-                            category["name"] =
-                                candySkinNames[index % candySkinNames.length] + (suffix ? ` ${suffix + 1}` : "");
-                        });
                         if (D["1e"])
                             try {
                                 if ((x = JSON.parse(D["1e"])) && x["file"]) {
@@ -36261,7 +36248,6 @@ fn mainFragment(
                                             }));
                                     (h["skinArrayDict"].push({
                                         ["id"]: 19999,
-                                        ["name"]: "Doce personalizado",
                                         ["prime"]: "0",
                                         ["base"]: p,
                                         ["glow"]: g,
@@ -36269,7 +36255,7 @@ fn mainFragment(
                                         ["5"]: 0
                                     }),
                                         h["4"].unshift({
-                                            ["name"]: "Doces locais",
+                                            ["name"]: "Local Skins",
                                             ["list"]: [19999]
                                         }));
                                 }
@@ -36648,7 +36634,6 @@ fn mainFragment(
                                 ((h = {
                                     ["canvas"]: p.ic,
                                     ["backgroundColor"]: 0,
-                                    ["backgroundAlpha"]: 0,
                                     ["antialias"]: !0,
                                     ["preference"]: D["1a"] ? "webgpu" : "webgl"
                                 }),
@@ -37008,14 +36993,8 @@ fn mainFragment(
                         (_.clear(),
                             _.circle(0, 0, h.lh),
                             _.stroke({
-                                width: 1.2,
-                                color: k.s ? D["1g"] : 16744576,
-                                alpha: 0.2
-                            }),
-                            _.circle(0, 0, h.lh),
-                            _.stroke({
-                                width: 0.45,
-                                color: k.s ? D["1g"] : 16744576,
+                                width: 0.2,
+                                color: k.s ? D["1g"] : 16777215,
                                 alpha: 1
                             }),
                             (this.r.Ob = p),
@@ -37345,7 +37324,7 @@ fn mainFragment(
                                 g.alpha = 1 - x + x * _;
                             }
                         };
-                        let p = [40, 40, 40, 120, 40, 20, 40];
+                        let p = [40, 40, 40, 120, 50, 25, 40];
                         return (
                             (h.prototype.xa = function (_) {
                                 for (var g in this.qc)
@@ -37777,13 +37756,7 @@ fn mainFragment(
                             R && (this.h.Hi = g.n()),
                             (R = g.n()),
                             (I = g.n()),
-                            // Keep the authoritative head as a reference and
-                            // let Lp() drive the worm from local input instead;
-                            // reconciliation against these two values happens
-                            // once per frame (see Lp in the network class).
-                            (P.srvX = R),
-                            (P.srvY = I),
-                            (P.qe = !!w),
+                            P.Ci(R, I, w),
                             (k.cf[0] = g.n()),
                             (k.cf[1] = g.n()),
                             (w = this.kb(g)),
@@ -37806,18 +37779,11 @@ fn mainFragment(
                                 w = g.Gb();
                             if (x)
                                 (x.Ze(P),
-                                    x === this.h.T
-                                        ? x.an(function () {
-                                              return g.n();
-                                          }, w)
-                                        : x.Ss(w, function () {
-                                              return g.n();
-                                          }),
+                                    x.an(function () {
+                                        return g.n();
+                                    }, w),
                                     x.Aa(!0));
-                            // 2 floats per segment; skipping only w here left the
-                            // rest of the packet misaligned whenever an id was
-                            // unknown.
-                            else for (x = 0; x < 2 * w; x++) g.n();
+                            else for (x = 0; x < w; x++) g.n();
                         }),
                         (h.prototype.ql = function (g) {
                             ((g = g.ia()), (g = this.h.xb[g]) && g.uc && g.Aa(!1));
@@ -38363,6 +38329,21 @@ fn mainFragment(
                                     ["adBreakDone"]: () => {}
                                 });
                             } catch {}
+                            ($h["accounts"]["id"]["initialize"]({
+                                ["client_id"]:
+                                    "189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com",
+                                ["auto_select"]: !1,
+                                ["callback"]: de,
+                                ["use_fedcm_for_button"]: !/SamsungBrowser|MiuiBrowser|Brave/i.test(
+                                    navigator.userAgent
+                                )
+                            }),
+                                $h["accounts"]["id"]["renderButton"](B("#btnGoogle"), {
+                                    ["theme"]: "filled_black",
+                                    ["size"]: "large",
+                                    ["width"]: "400",
+                                    ["shape"]: "circle"
+                                }));
                         }),
                         new te())),
                         (_.prototype.m = function () {
@@ -38551,7 +38532,6 @@ fn mainFragment(
                                     ue(Se, ur["a"]),
                                     ue(Qt, de + " / 320"),
                                     (fi["style"]["width"] = (de / 320) * 100 + "%"),
-                                    ur === this.M["servers"][0] && ae(Re, "primary"),
                                     Xi(at[ur["e"]], Re),
                                     $(Re, "click", () => {
                                         Eo(d1, ur["a"]);
@@ -38573,29 +38553,6 @@ fn mainFragment(
                                 (Ae = this.ma ? this.M["user_id"] : Y),
                                 (this.ma = !0),
                                 (this.M = de),
-                                await (async () => {
-                                    try {
-                                        var VipId = encodeURIComponent(de["user_id"]),
-                                            VipResponse = await ve["fetch"](
-                                                "/api/vip-status/" + VipId,
-                                                { ["cache"]: "no-store", ["headers"]: { ["Accept"]: "application/json" } }
-                                            );
-                                        if (VipResponse["ok"]) {
-                                            var VipResult = await VipResponse["json"]();
-                                            if (VipResult["code"] === 200) {
-                                                var VipData = VipResult["data"] || {};
-                                                if (VipData["vip"] && VipData["expires"]) {
-                                                    this.M["premium"] = VipData["expires"];
-                                                    this.M["role"] = Math.max(Number(this.M["role"]) || 0, 1);
-                                                } else if (!VipData["vip"]) {
-                                                    this.M["premium"] = null;
-                                                    if (Number(this.M["role"]) < 1)
-                                                        this.M["role"] = 0;
-                                                }
-                                            }
-                                        }
-                                    } catch {}
-                                })(),
                                 this.Ah());
                             try {
                                 var Ne,
@@ -38609,6 +38566,16 @@ fn mainFragment(
                         }),
                         (ve["loginGoogle"] = (de) => {
                             ((k.Sd = de), _e(), F.w.L.jj(k.Sd));
+                        }),
+                        
+                        (ve["loginGuest"] = async () => {
+                            try {
+                                var de = await (
+                                        await ve["fetch"]("/api/guest_login/", { ["method"]: "POST" })
+                                    ).text(),
+                                    Ae = JSON.parse(o(de));
+                                Ae["code"] === 200 && (await F.w.L.Dc(Ae["data"]));
+                            } catch {}
                         }),
                         (_.prototype.Uk = function () {
                             var de = this;
@@ -38832,8 +38799,6 @@ fn mainFragment(
                             (this.F.$a = ""),
                             (this.uc = !0),
                             (this.fa = {}),
-                            (this.predInit = !1),
-                            (this.snaps = []),
                             this.Aa(!1));
                     }),
                     (Ye.prototype.di = function (h) {
@@ -38841,12 +38806,7 @@ fn mainFragment(
                     }),
                     (Ye.prototype.Aa = function (h) {
                         var p = this.cb;
-                        ((this.cb = h),
-                            // A worm that is being hidden is dead/despawning:
-                            // drop the prediction/snapshot state so the next
-                            // spawn starts from its own server position.
-                            h || ((this.predInit = !1), (this.snaps = [])),
-                            this.jh(p));
+                        ((this.cb = h), this.jh(p));
                     }),
                     (Ye.prototype.Ze = function (h) {
                         this.Kb = 50 * h;
@@ -38889,59 +38849,6 @@ fn mainFragment(
                                     this.Ra[2 * p + 1] =
                                     this.Y[2 * p + 1] =
                                         h()));
-                    }),
-                    // Store one authoritative segment snapshot (all segment
-                    // positions as sent by the server). Remote worms are not
-                    // moved directly to these positions anymore: Ls() blends
-                    // the two most recent snapshots at render time, so the
-                    // 95ms server tick turns into continuous motion instead of
-                    // a visible jump every packet.
-                    (Ye.prototype.Ss = function (h, p) {
-                        var _ = Math.min(200, h | 0),
-                            g = new Float32Array(2 * _);
-                        for (h = 0; h < 2 * _; h++) g[h] = p();
-                        ((this.Ta = _),
-                            this.snaps.push({ t: z.bf(), d: g, n: _ }));
-                        for (var x = this.snaps; 2 < x.length && z.bf() - x[0].t > 500; )
-                            x.shift();
-                    }),
-                    // Render-time interpolation of a remote worm: sample the
-                    // snapshot buffer at (now - 130ms) so there is always a
-                    // newer packet to blend towards (one tick is 95ms), then
-                    // write the result to Y (the array the body renderer reads).
-                    (Ye.prototype.Ls = function (h) {
-                        var p = this.snaps;
-                        if (!p || !p.length) return;
-                        var _ = h - 130,
-                            g = p[p.length - 1],
-                            x = g,
-                            P;
-                        if (_ <= g.t)
-                            for (P = 0; P < p.length; P++)
-                                if (_ <= p[P].t) {
-                                    ((x = p[P]), (g = 0 < P ? p[P - 1] : p[P]));
-                                    break;
-                                }
-                        var w,
-                            R,
-                            I = x.d,
-                            N = x.n;
-                        if (g === x) {
-                            for (P = 0; P < N; P++)
-                                ((this.Y[2 * P] = I[2 * P]),
-                                    (this.Y[2 * P + 1] = I[2 * P + 1]));
-                            return;
-                        }
-                        var V = (_ - g.t) / (x.t - g.t || 1),
-                            Q = g.d,
-                            J = g.n,
-                            L = Q[2 * J - 2],
-                            Z = Q[2 * J - 1];
-                        for (P = 0; P < N; P++)
-                            ((w = P < J ? Q[2 * P] : L),
-                                (R = P < J ? Q[2 * P + 1] : Z),
-                                (this.Y[2 * P] = w + (I[2 * P] - w) * V),
-                                (this.Y[2 * P + 1] = R + (I[2 * P + 1] - R) * V));
                     }),
                     (Ye.prototype.Ci = function (h, p, _) {
                         for (this.qe = _, _ = 0; _ < this.Ta; _++)
@@ -39010,17 +38917,8 @@ fn mainFragment(
                             this.ba != null && (this.ba.alpha = this.Ma));
                     }),
                     (Ye.prototype.Ge = function (h, p, _, g) {
-                        if (this.pd && this.cb)
-                            for (var x = 0; x < 2 * this.Ta; x++) this.Y[x] = this.Ra[x];
-                        else if (this.snaps && this.snaps.length) this.Ls(h);
-                        else if (this.cb && this.uc)
-                            for (
-                                var x = Math.pow(0.11112, p / 95),
-                                    P = 0,
-                                    _ = 0 < _ ? (1 < _ ? 1 : _) : 0;
-                                P < this.Ta;
-                                P++
-                            ) {
+                        if (this.cb && this.uc)
+                            for (var x = Math.pow(0.11112, p / 95), P = 0; P < this.Ta; P++) {
                                 var w = z.Ee(this.zb[2 * P + 1], this.Ra[2 * P + 1], _);
                                 ((this.Y[2 * P] = z.Ee(
                                     z.Ee(this.zb[2 * P], this.Ra[2 * P], _),
@@ -40020,13 +39918,7 @@ fn mainFragment(
                                         : ((W = !0),
                                           ae(P, "active"),
                                           Y && Y.Md === 2 && (ae(I, "active"), ue(N, Y.Hg))),
-                                    ue(
-                                        x,
-                                        (this.Vi && this.Vi[Q] && this.Vi[Q]["name"]
-                                            ? this.Vi[Q]["name"] + " · "
-                                            : "") +
-                                            "ID: " + Q
-                                    ),
+                                    ue(x, "ID: " + Q),
                                     this.Ia.Nb(C.gk(Q)),
                                     this.Ia.om(W),
                                     H) &&
@@ -40587,7 +40479,6 @@ fn mainFragment(
                     return (
                         (h.C.lh = 500),
                         (h.T = new T.Le(h.C)),
-                        (h.T.pd = !0),
                         (h.m = function () {
                             (h.T.ii(F.w.g.v.D),
                                 setInterval(function () {
@@ -40623,67 +40514,7 @@ fn mainFragment(
                         (h.$e = function (p, _) {
                             return h.ei < p && p < h.fi && h.ji < _ && _ < h.mi;
                         }),
-                        // Local prediction uses the server's eased turn rate
-                        // while advancing each animation frame. Collisions,
-                        // food and death remain server-authoritative; small
-                        // position drift is corrected gradually.
-                        (h.Lp = function (p, _) {
-                            var g = h.T,
-                                x = F.w && F.w.g && F.w.g.v;
-                            if (!g.pd || h.la !== 2 || !g.cb || !x) return;
-                            var P = x.Jb;
-                            if (!g.predInit)
-                                ((g.predInit = !0),
-                                    (g.predX = g.Ra[0]),
-                                    (g.predY = g.Ra[1]),
-                                    (g.predA = P));
-                            var turnMultiplier = 1,
-                                targetTurn = Math.atan2(
-                                    Math.sin(P - g.predA),
-                                    Math.cos(P - g.predA)
-                                );
-                            // Server speed is fixed for every worm: one segment
-                            // spacing (segmentSpacing(INITIAL_LENGTH) = 0.1925)
-                            // per tick, times 2.5 (or 5 while boosting).
-                            var w = !!x.tb && 10 < g.Kb,
-                                R = (0.1925 * (w ? 5 : 2.5)) / 95,
-                                I = 1;
-                            if (g.fa)
-                                for (var q in g.fa) {
-                                    var a = g.fa[q];
-                                    if (a && a.sa && a.X === 0) {
-                                        I = 1.5;
-                                    }
-                                    if (a && a.sa && a.X === 1) turnMultiplier = 2;
-                                }
-                            // Keep this turn fraction in sync with server/config.js.
-                            var turnFraction = 1 - Math.pow(
-                                1 - Math.min(1, 0.35 * turnMultiplier),
-                                _ / 95
-                            );
-                            g.predA += targetTurn * turnFraction;
-                            var N = R * I * _;
-                            ((g.predX += Math.cos(g.predA) * N),
-                                (g.predY += Math.sin(g.predA) * N));
-                            var V = Math.hypot(g.predX, g.predY);
-                            500 < V && ((V = 500 / V), (g.predX *= V), (g.predY *= V));
-                            var Q = g.srvX - g.predX,
-                                J = g.srvY - g.predY,
-                                L = Math.hypot(Q, J);
-                            // Frame-rate independent reconciliation: only pull
-                            // once the drift is clearly beyond the network
-                            // offset, and scale the pull by the frame time so a
-                            // 144Hz client does not correct ~2.4x faster than a
-                            // 60Hz one.
-                            if (100 < L) ((g.predX = g.srvX), (g.predY = g.srvY));
-                            else if (15 < L) {
-                                var G = Math.min(0.25, 0.05 * (_ / 16.667));
-                                ((g.predX += G * Q), (g.predY += G * J));
-                            }
-                            g.Ci(g.predX, g.predY, w);
-                        }),
                         (h.Im = function (p, _) {
-                            h.Lp(p, _);
                             var g,
                                 x,
                                 P = (h.yd + h.vd - h.mc) / (h.Rc - h.mc),
@@ -40774,34 +40605,23 @@ fn mainFragment(
                         }),
                         (h.Ng = function (p) {
                             try {
-                                if (h.ka != null && h.ka.readyState === WebSocket.OPEN)
-                                    return (h.ka.send(p), !0);
+                                h.ka != null && h.ka.readyState === WebSocket.OPEN && h.ka.send(p);
                             } catch {
                                 h.Jg();
                             }
-                            return !1;
                         }),
                         (h.fr = function (p, _) {
                             ((p = ((z.ym(p) / 6.283185307179586) * 256) & 255),
                                 (_ = (k.yf << 1) | (_ << 0)),
                                 k.yf && (k.yf = !1),
                                 (h.Fh === p && h.tj == _) ||
-                                    // Only remember the last sent angle once the
-                                    // socket accepted it. The very first input is
-                                    // attempted while the WebSocket is still
-                                    // connecting; caching it anyway meant the
-                                    // server kept its random spawn angle until
-                                    // the player happened to move the mouse.
                                     (h.Ng(
                                         new Uint8Array([p, _, ((h.T.Ml / 50) * 256) & 255]).buffer
-                                    ) &&
-                                        ((h.Fh = p), (h.tj = _))));
+                                    ),
+                                    (h.Fh = p),
+                                    (h.tj = _)));
                         }),
                         (h.Fi = function (p, _) {
-                            // New socket: forget the last angle sent on the old
-                            // one so the first input (the spawn direction) is
-                            // always transmitted again.
-                            ((h.Fh = 300), (h.tj = 0));
                             var g = (h.ka = new WebSocket(p));
                             ((g["binaryType"] = "arraybuffer"),
                                 (g["onopen"] = function () {

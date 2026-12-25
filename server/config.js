@@ -1,14 +1,5 @@
 'use strict';
 
-// Env values pasted into dashboards often carry a trailing newline or wrapping
-// quotes; both break OAuth/DB credentials in confusing ways.
-function envValue(name) {
-  return String(process.env[name] || '')
-    .trim()
-    .replace(/^["']|["']$/g, '')
-    .trim();
-}
-
 module.exports = {
   // Server
   HTTP_PORT: 3000,
@@ -21,7 +12,7 @@ module.exports = {
   WORLD_HALF: 500,
   MAX_PLAYERS: 320,
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
-
+  
   // Food
   FOOD_COUNT_MAX: 5000,
   // NOTE: must match the client's actual portionDict food-id range, decoded
@@ -36,54 +27,12 @@ module.exports = {
   // "Cannot read properties of undefined (reading 'Ja')" the next render
   // frame (T.ol.De.prototype.rc reading that undefined value's .Ja field).
   FOOD_TYPES: 34,
-  // Food mass. Every score display is floor(kb * 50) (see Player.getScore), so
-  // points -> kb is pts / 50. A common candy is worth 1-5 points: wormate.io
-  // pops a "+1" on a candy pickup and its worms only reach the thousands after
-  // a long run, so growth has to come from eating many of them, not from one.
-  FOOD_SCORE_MIN: 1,
-  FOOD_SCORE_MAX: 5,
-  // A dead worm leaves its body as up to BODY_FOOD_MAX_CHUNKS pieces that
-  // together carry this share of the victim's mass -- killing a grown worm
-  // pays far more than a candy, and the bigger the victim the fatter the
-  // chunks become.
-  BODY_FOOD_SHARE: 0.5,
-  BODY_FOOD_MAX_CHUNKS: 50,
+  FOOD_VALUE: 0.005,
   
-  // Ability orbs (potions)
+  // Ability
   ABILITY_COUNT_MAX: 50,
-  // Texture id space: the client resolves a spawn's "gb" byte to
-  // portionDict entry 200+gb, i.e. sprites "ability_0a".."ability_7a" in
-  // /images/abilities.webp (the outlined variants, bottom two rows of the
-  // sheet). Keep this at 8 even though only seven types are spawned below.
   ABILITY_TYPES: 8,
-  // The seven potions we ship. Type ids are fixed by the client: T.Jc in
-  // 0tEwHoKWpm.js maps 0 -> velocity_ability, 1 -> flex_ability,
-  // 2 -> magnet_ability, so those three must keep their ids. Type 6 (the
-  // "+" orb) is deliberately absent, so it is never spawned.
-  // A def without durationMs grants nothing: the orb is picked up, flies to
-  // the mouth and disappears -- that is the whole "?" potion.
-  ABILITY_DEFS: {
-    0: { durationMs: 40000, speedMult: 1.5 },  // >>  +50% speed
-    1: { durationMs: 40000, turnMult: 2 },     // ∞   turns twice as fast
-    2: { durationMs: 40000, magnet: true },    // U   sucks in nearby food
-    3: { durationMs: 120000, growMult: 2 },    // x2  grow twice as fast
-    4: { durationMs: 40000, growMult: 5 },     // x5
-    5: { durationMs: 20000, growMult: 10 },    // x10
-    7: {},                                     // ?   no effect, no duration
-  },
-  ABILITY_SPAWN_TYPES: [0, 1, 2, 3, 4, 5, 7],
-  // Magnet reach, in multiples of the worm's own head radius (the same
-  // "jb" figure the eat radius is derived from -- see collision.js). A
-  // small worm ends up with a flat minimum reach so the powerup is still
-  // worth picking up at 3 segments.
-  MAGNET_RADIUS_MULT: 12,
-  MAGNET_MIN_RADIUS: 25,
-  // Food positions are baked into the spawn id the client uses as its
-  // dictionary key (see packPosToId in worldState.js), so the client cannot
-  // render food moving. The magnet therefore eats the food it reaches -- the
-  // client's own eat animation flies the sweets into the mouth -- with a
-  // per-tick cap so a worm inside a food cloud does not vacuum all of it.
-  MAGNET_EATS_PER_TICK: 4,
+  ABILITY_DURATION_MS: 10000,
   
   // Movement
   // The client has NO independent movement simulation -- it is a pure
@@ -108,75 +57,20 @@ module.exports = {
   BASE_SPEED_FACTOR: 2.5,   // 1.0x jb per tick = head advances exactly one segment-spacing
   BOOST_SPEED_FACTOR: 5,  // 2x jb per tick while boosting
   BOOST_COST: 0.003,
-  // Fraction of the remaining angle error applied per tick. The flex potion
-  // (ability type 1) multiplies this, then the result is clamped to 1.
-  // The client prediction uses the same per-tick turn fraction, so direction
-  // changes ease in smoothly without fighting authoritative server movement.
-  TURN_RATE: 0.35,
-
+  
   // Worm
   // Initial kb chosen so worm spawns with score 12 (kb * 50 = 12 → kb = 0.24).
   // calcSegmentCount(0.24) returns 3 (minimum), giving a tiny starting worm.
   INITIAL_LENGTH: 0.24,
   MIN_LENGTH: 0.20,
-  BOOST_MIN_LENGTH: 0.20,
+  BOOST_MIN_LENGTH: 0.24,
   // ef and Og must match client defaults (from client source: lh=500, ef=4e3, Og=7e3)
   SCALE_THRESHOLD: 4000,
   GROWTH_FACTOR: 7000,
   MAX_SEGMENTS: 200,
   
-  // Arena bots
-  // Server-side worms with no socket. They run through the exact same
-  // movement, eating and collision code as real worms -- only steering is
-  // bot-specific. BOT_COUNT bots are kept alive at all times, independently of
-  // how many humans are connected (a human no longer replaces a bot).
-  BOT_COUNT: 35,
-  // Spawn mass, in score points (the number the HUD shows: score = kb * 50).
-  // Bots start small enough to forage and grow naturally with the arena.
-  BOT_MASS_MIN: 100,
-  BOT_MASS_MAX: 800,
-  // A dead bot is replaced after this delay, so the arena returns to
-  // BOT_COUNT worms without a respawn storm.
-  BOT_RESPAWN_DELAY_MS: 4000,
-  // Keep the longest bots readable and the collision workload bounded.
-  BOT_MAX_KB: 180,
-  BOT_WALL_MARGIN: 80,      // start steering back toward the centre this far from the wall
-  BOT_AVOID_RADIUS: 60,     // steer away from other worms inside this distance
-  BOT_FOOD_SEARCH: 220,     // furthest distance a bot looks for a food target
-  BOT_RETARGET_MS: 900,     // how often a bot picks a new food target
-  // Cap on how far a bot's heading may swing per tick. The steering forces
-  // flip direction as a bot passes close to a body; snapping to the raw
-  // result every tick made the head zigzag, which reads as jitter and also
-  // shortens the body (it is sampled along the head path).
-  BOT_MAX_TURN_PER_TICK: 0.1,
-  // Boost bursts: a bot holds boost for a random slice of this range, then
-  // waits a random cooldown before the next burst.
-  BOT_BOOST_MIN_MS: 350,
-  BOT_BOOST_MAX_MS: 1200,
-  BOT_BOOST_COOLDOWN_MIN_MS: 3000,
-  BOT_BOOST_COOLDOWN_MAX_MS: 9000,
-  BOT_ATTACK_RANGE: 180,
-
-  // Score conversion: every score display is floor(kb * 50).
-  SCORE_PER_KB: 50,
-
-  // 0 uses the regular random food score range.
-  FOOD_VALUE: 0,
-
   // Auth
-  // Google OAuth2 (authorization code flow). Both values come from Google
-  // Cloud Console > APIs & Services > Credentials > OAuth client (Web
-  // application). Set them as environment variables on the host; the literal
-  // below is the legacy client used by /api/google_login only, so that the old
-  // ID-token endpoints keep working when the env vars are missing.
-  GOOGLE_CLIENT_ID: envValue('GOOGLE_CLIENT_ID')
-    || '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
-  // trim() + quote stripping: a pasted secret with a trailing newline or
-  // surrounding quotes makes Google answer invalid_client even though the
-  // value "looks" right in the dashboard.
-  GOOGLE_CLIENT_SECRET: envValue('GOOGLE_CLIENT_SECRET'),
-  // Optional override; defaults to <RENDER_EXTERNAL_URL or request origin>/api/auth/google/callback
-  GOOGLE_REDIRECT_URI: envValue('GOOGLE_REDIRECT_URI'),
+  GOOGLE_CLIENT_ID: '189957581422-476kf5r5i2kili987fbjhgtkosnr7ujd.apps.googleusercontent.com',
   TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', // Replace with real secret
   TURNSTILE_VERIFY_URL: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
   
@@ -186,4 +80,7 @@ module.exports = {
   // Minimap
   MINIMAP_SIZE: 500,
   MINIMAP_TICK_INTERVAL: 5, // every N ticks
+  // Grace period before a freshly joined player receives world packets; the
+  // client needs it to finish building its sprite atlases.
+  JOIN_WARMUP_MS: 400,
 };

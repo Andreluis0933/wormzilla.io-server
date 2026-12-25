@@ -99,7 +99,13 @@ app.get('/index.html', (req, res) => sendPage(req, res, '/index.html'));
 app.get('/about.html', (req, res) => sendPage(req, res, '/about.html'));
 app.get('/privacy.html', (req, res) => sendPage(req, res, '/privacy.html'));
 app.get('/terms.html', (req, res) => sendPage(req, res, '/terms.html'));
-app.use(express.static(CLIENT_ROOT, { index: false }));
+app.use(express.static(CLIENT_ROOT, {
+  index: false,
+  maxAge: '1h',
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 

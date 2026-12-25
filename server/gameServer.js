@@ -3,9 +3,8 @@
 const WebSocket = require('ws');
 const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
-const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId, updateAbilityEffects, findClearSpawn } = require('./worldState');
-const { checkFoodCollision, checkMagnetCollision, checkAbilityCollision, checkWormCollisions, buildFoodGrid } = require('./collision');
-const { maintainBots, updateBotInputs } = require('./bots');
+const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId } = require('./worldState');
+const { checkFoodCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
 const db = require('./database');
 
 // ─── Global instances ──────────────────────────────────────────────────────
@@ -18,22 +17,6 @@ const world = new WorldState();
 // field (see NOTE there). Starts at Date.now() so the very first tick reports
 // a sane ~TICK_RATE delta instead of a huge one-off spike.
 let lastTickAt = Date.now();
-
-// Sent to a player the moment it dies (wall or worm collision). The client's
-// opcode-5 handler (zk() -> bo()) is the ONLY path that switches to the
-// "you died" state and then shows the result screen; without it a death just
-// looked like a dropped connection ("Something went wrong / NET-000").
-const DEATH_OPCODE = 5;
-// Client closes the socket itself ~3s after opcode 5 (bo() in
-// 0tEwHoKWpm.js); this is only a safety net if that never happens.
-const DEATH_CLOSE_GRACE_MS = 8000;
-
-// Players that already got opcode 5 but whose socket is still open. They keep
-// receiving a frozen copy of their last position every tick until they close.
-// Without this the client's renderer keeps extrapolating from the last packet
-// while it waits to show the result screen, so the worm visibly slid far past
-// the wall for ~3 seconds.
-const dyingPlayers = new Set();
 
 // Pending session tokens: token -> { userId, expiresAt }
 const pendingSessions = new Map();
@@ -58,26 +41,16 @@ function consumeSession(token) {
   return session;
 }
 
-function authenticateJoin(token) {
-  const session = consumeSession(token);
-  if (!session) return null;
-
-  const user = db.findByToken(token);
-  if (!user || user.is_banned || user.user_id !== session.userId) return null;
-  return user;
-}
-
 // ─── Server info ───────────────────────────────────────────────────────────
 
 function getPlayerCount() {
-  // Real players only: bots are test fillers and must not inflate the count
-  // shown in the server list / HUD.
-  return world.realPlayerCount();
+  return world.players.size;
 }
 
 // ─── Start WebSocket Server ────────────────────────────────────────────────
 
 function startGameServer(server) {
+  // Render exposes a single port, so the WebSocket server shares the HTTP one.
   wss = new WebSocket.Server({ server });
 
   wss.on('connection', (ws, req) => {
@@ -95,9 +68,7 @@ function startGameServer(server) {
     });
 
     ws.on('close', () => {
-      if (ws._deathTimer) clearTimeout(ws._deathTimer);
       if (ws._player) {
-        dyingPlayers.delete(ws._player);
         handlePlayerDisconnect(ws._player);
       }
     });
@@ -115,9 +86,6 @@ function startGameServer(server) {
   });
 
   // ─── Game Loop ─────────────────────────────────────────────────────────
-
-  const botCount = maintainBots(world);
-  console.log(`[GameServer] spawned ${botCount} bot(s)`);
 
   setInterval(gameTick, cfg.TICK_RATE);
 
@@ -167,7 +135,7 @@ function handleMessage(ws, data) {
 function handleJoin(ws, reader) {
   clearTimeout(ws._joinTimeout);
 
-  if (world.realPlayerCount() >= cfg.MAX_PLAYERS) {
+  if (world.players.size >= cfg.MAX_PLAYERS) {
     ws.close(4000, 'Server full');
     return;
   }
@@ -179,10 +147,11 @@ function handleJoin(ws, reader) {
   const glasses_id = reader.readInt16();
   const zoom       = reader.readUint16();
   const custom_color = reader.readUint32();
-  reader.readUint8();
+  const role       = reader.readUint8();
 
-  // The client sends its account token in the join packet. A matching,
-  // single-use session must have been created by /api/start_game first.
+  // The client sends its session token (D["1ak"]) as the string field in the
+  // join packet -- NOT a display name.  Look it up in the DB to get the real
+  // username.  Fall back to 'Guest' only if the token is unknown or absent.
   let tokenStr = '';
   while (reader.bytesLeft >= 2) {
     tokenStr += String.fromCharCode(reader.readUint16());
@@ -190,24 +159,25 @@ function handleJoin(ws, reader) {
   }
   tokenStr = tokenStr.trim();
 
-  let user;
-  try {
-    user = authenticateJoin(tokenStr);
-  } catch (err) {
-    console.error('[WS] join authentication error:', err.message);
-    ws.close(1011, 'Authentication error');
-    return;
-  }
-  if (!user) {
-    ws.close(4001, 'Sign-in required');
-    return;
+  let username = 'Guest';
+  let userId = null;
+  let resolvedRole = role;
+  if (tokenStr) {
+    try {
+      const user = db.findByToken(tokenStr);
+      if (user && !user.is_banned) {
+        username = user.username || 'Guest';
+        userId   = user.user_id;
+        resolvedRole = user.role ?? role;
+      }
+    } catch {}
   }
 
   const player = new Player({
-    userId: user.user_id,
-    token: tokenStr,
-    username: user.username || 'Player',
-    role: db.getEffectiveVipState(user).role,
+    userId,
+    token: tokenStr || null,
+    username,
+    role: resolvedRole,
     skin_id, eyes_id, mouth_id, hat_id, glasses_id,
     zoom, custom_color,
     ws,
@@ -215,12 +185,9 @@ function handleJoin(ws, reader) {
 
   ws._player = player;
   ws._authenticated = true;
-
-  // With 35 very large bots the arena is crowded; a uniformly random spawn
-  // would often put the new head inside a bot body and kill the player on the
-  // first tick. Only the position is adjusted -- the join itself is untouched.
-  const spawn = findClearSpawn(world, player.kb);
-  player.placeAt(spawn.x, spawn.y);
+  // The client builds its sprite atlases while entering the arena; world packets
+  // that arrive sooner than that are drawn against half-built textures and throw.
+  player.joinWarmupUntil = Date.now() + cfg.JOIN_WARMUP_MS;
 
   world.addPlayer(player);
 
@@ -238,7 +205,7 @@ function handleJoin(ws, reader) {
     try { p.ws.send(buildInventoryPacket(topPlayers, p)); } catch {}
   }
 
-  console.log(`[Game] Player joined: ${player.username} (id=${player.id}, total=${world.players.size})`);
+  console.log(`[Game] Player joined: ${username} (id=${player.id}, total=${world.players.size})`);
 }
 
 // ─── Player Disconnect ─────────────────────────────────────────────────────
@@ -272,17 +239,9 @@ function gameTick() {
   const dt = now - lastTickAt;
   lastTickAt = now;
 
-  // Bucket the food once per tick for the eat checks and bot targeting below
-  // (see buildFoodGrid in collision.js).
-  buildFoodGrid(world);
-
-  // Bot steering has to be set before the movement pass.
-  updateBotInputs(world);
-
   // 1. Process inputs & update positions
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
-    updateAbilityEffects(player);
     updatePlayerMovement(player);
   }
 
@@ -290,15 +249,12 @@ function gameTick() {
   const kills = checkWormCollisions(world);
   processKills(kills);
 
-  // Replace dead bots and free a slot for each real player that joined.
-  maintainBots(world);
-
   // 3. Food & ability collisions for living players
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
     checkFoodCollision(player, world);
-    checkMagnetCollision(player, world);
     checkAbilityCollision(player, world);
+    tickAbilities(player);
   }
 
   // 4. Maintain world
@@ -307,7 +263,6 @@ function gameTick() {
 
   // 5. Broadcast
   broadcastUpdate(dt);
-  broadcastFrozen(dt);
 
   // 6. Clear events
   world.clearEvents();
@@ -315,83 +270,14 @@ function gameTick() {
 
 // ─── Movement ──────────────────────────────────────────────────────────────
 
-// Rebuilds a worm's body from the path its head has travelled: walk the head
-// path and emit one body point every `spacing` units.
-//
-// Why not simply unshift one point per tick: the head advances at a fixed
-// speed for every worm (see BASE_SPEED_FACTOR), so the gap between segments
-// would equal that fixed speed. A big worm's own spacing (jb = getRadius())
-// is many times larger, and the client draws a circle of radius 2*jb at each
-// point it receives -- so a big worm's body would collapse into a blob
-// instead of staying as long as its mass says it is.
-//
-// The sampling reads player.path (raw head positions, newest first), never
-// the body it produced last tick: re-sampling the previous body would lose a
-// little length at every corner and shrink a long worm tick after tick.
-function updateBody(player) {
-  const count = calcSegmentCount(player.kb);
-  const spacing = player.getRadius();
-  const path = player.path;
-
-  // Store a head position only every `step` units: a straight run does not
-  // need a point per tick, and a long worm would otherwise pile up ~2000 of
-  // them. The head itself is not stored -- sampling starts from it.
-  const step = Math.min(2, spacing * 0.5);
-  const last = path[0];
-  if (!last) {
-    path.push({ x: player.headX, y: player.headY });
-  } else if (Math.hypot(player.headX - last.x, player.headY - last.y) >= step) {
-    path.unshift({ x: player.headX, y: player.headY });
-  }
-
-  const segs = [{ x: player.headX, y: player.headY }];
-  let px = player.headX;
-  let py = player.headY;
-  let need = spacing;
-  let used = 0;
-
-  for (let i = 0; i < path.length && segs.length < count; i++) {
-    let dx = path[i].x - px;
-    let dy = path[i].y - py;
-    let d = Math.hypot(dx, dy);
-
-    while (d >= need && segs.length < count) {
-      px += dx * (need / d);
-      py += dy * (need / d);
-      segs.push({ x: px, y: py });
-      dx = path[i].x - px;
-      dy = path[i].y - py;
-      d = Math.hypot(dx, dy);
-      need = spacing;
-    }
-
-    need -= d;
-    px = path[i].x;
-    py = path[i].y;
-    used = i + 1;
-  }
-
-  // Drop the path points the body no longer reaches (a couple extra as slack
-  // for the next tick's sampling).
-  if (path.length > used + 2) path.length = used + 2;
-
-  // The body is shorter than the current mass allows (the worm just grew):
-  // pad at the tail until the path grows into it.
-  const tail = segs[segs.length - 1];
-  while (segs.length < count) segs.push({ x: tail.x, y: tail.y });
-
-  player.segments = segs;
-}
-
 function updatePlayerMovement(player) {
-  // Smooth angle toward the pointer. The flex potion (type 1) multiplies the
-  // applied fraction, clamped to 1 so a large angle error cannot overshoot.
+  // Smooth angle
   const target = player.inputAngle;
   let diff = target - player.angle;
   // Normalize to [-π, π]
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
-  const turnRate = Math.min(1, cfg.TURN_RATE * player.abilityEffects.turnMult);
+  const turnRate = 0.30;
   player.angle += diff * turnRate;
 
   // Speed scales with the worm's own current segment spacing (jb), not a
@@ -415,30 +301,24 @@ function updatePlayerMovement(player) {
   }
 
   // Ability: speed boost (type 0)
-  player.speed *= player.abilityEffects.speedMult;
-
-  // Move head. If this step would cross the arena boundary, stop exactly on
-  // the wall and flag the hit: clamping only after the step (in notifyDeath)
-  // let a fast/boosting worm travel a full tick past the wall, and the death
-  // opcode then arrived one tick late. Now the head never leaves the arena and
-  // checkWormCollisions kills it in this same tick.
-  const nextX = player.headX + Math.cos(player.angle) * player.speed;
-  const nextY = player.headY + Math.sin(player.angle) * player.speed;
-  const nextR = Math.hypot(nextX, nextY);
-  if (nextR >= cfg.WORLD_HALF) {
-    const k = cfg.WORLD_HALF / (nextR || 1);
-    player.headX = nextX * k;
-    player.headY = nextY * k;
-    player.wallHit = true;
-  } else {
-    player.headX = nextX;
-    player.headY = nextY;
+  if (player.abilities[0] && player.abilities[0].charge > 0) {
+    player.speed *= 1.5;
   }
 
-  // Update segments. The body is re-sampled along the path the head has
-  // travelled (see updateBody) so its length stays proportional to the
-  // worm's mass instead of shrinking to the fixed per-tick speed.
-  updateBody(player);
+  // Move head
+  player.headX += Math.cos(player.angle) * player.speed;
+  player.headY += Math.sin(player.angle) * player.speed;
+
+  // Update segments
+  const targetCount = calcSegmentCount(player.kb);
+  // Add segment at head
+  player.segments.unshift({ x: player.headX, y: player.headY });
+  // Trim or pad
+  while (player.segments.length > targetCount) player.segments.pop();
+  while (player.segments.length < targetCount) {
+    const last = player.segments[player.segments.length - 1];
+    player.segments.push({ x: last.x, y: last.y });
+  }
 }
 
 // ─── Kill processing ───────────────────────────────────────────────────────
@@ -474,77 +354,25 @@ function processKills(kills) {
       } catch {}
     }
 
-    // Tell the client it died instead of hanging up: the client needs the
-    // explicit death opcode to show the result screen (see DEATH_OPCODE
-    // above). It closes the socket itself a few seconds later.
-    notifyDeath(victim);
+    // Close WS
+    try {
+      victim.ws.close(1000, 'dead');
+    } catch {}
   }
 }
 
-function notifyDeath(player) {
-  if (!player.ws) return;
+// ─── Abilities tick ────────────────────────────────────────────────────────
 
-  // Wall deaths are detected after the head already stepped past the radius;
-  // clamp the frozen position to the border so the client stops exactly on the
-  // wall instead of a couple of units outside it.
-  const r = Math.hypot(player.headX, player.headY);
-  if (r > cfg.WORLD_HALF) {
-    const k = cfg.WORLD_HALF / r;
-    player.headX *= k;
-    player.headY *= k;
-  }
-
-  try {
-    if (player.ws.readyState === WebSocket.OPEN) {
-      player.ws.send(Buffer.from([DEATH_OPCODE]));
-      dyingPlayers.add(player);
-      player.ws._deathTimer = setTimeout(() => {
-        dyingPlayers.delete(player);
-        try { player.ws.close(1000, 'dead'); } catch {}
-      }, DEATH_CLOSE_GRACE_MS);
-      if (player.ws._deathTimer.unref) player.ws._deathTimer.unref();
-      return;
+function tickAbilities(player) {
+  const now = Date.now();
+  for (const [type, ab] of Object.entries(player.abilities)) {
+    if (ab.expires && now > ab.expires) {
+      ab.charge = 0;
+    } else {
+      // Decay charge
+      const remaining = (ab.expires - now) / cfg.ABILITY_DURATION_MS;
+      ab.charge = Math.round(remaining * 100);
     }
-  } catch {}
-  try { player.ws.close(1000, 'dead'); } catch {}
-}
-
-// Minimal update carrying only the dead player's own head/length, with every
-// event section empty. Keeps the client's interpolation window advancing (so
-// it cannot extrapolate) while the head stays put.
-function buildFrozenPacket(player, dt) {
-  const w = new BinaryWriter(64);
-  w.writeUint8(1);
-  w.writeInt16(Math.min(32767, dt));
-  w.writeVarInt(0);  // spawns
-  w.writeVarInt(0);  // grow pulses
-  w.writeVarInt(0);  // eaten food
-  w.writeVarInt(0);  // new players
-  w.writeVarInt(0);  // kills
-  w.writeVarInt(0);  // worm positions
-  w.writeUint8(0);   // invisible worms
-  w.writeVarInt(0);  // ability charge updates
-  w.writeVarInt(0);  // server dots
-  w.writeUint8(0);   // leaderboard
-  w.writeInt8(0x02); // flags: kb follows
-  w.writeFloat32(player.kb);
-  w.writeFloat32(player.headX);
-  w.writeFloat32(player.headY);
-  w.writeFloat32(0); // food nearby x
-  w.writeFloat32(0); // food nearby y
-  w.writeVarInt(0);  // active abilities
-  w.writeVarInt(0);  // trailing
-  return w.toBuffer();
-}
-
-function broadcastFrozen(dt) {
-  if (dyingPlayers.size === 0) return;
-  for (const p of dyingPlayers) {
-    if (!p.ws || p.ws.readyState !== WebSocket.OPEN) {
-      dyingPlayers.delete(p);
-      continue;
-    }
-    try { p.ws.send(buildFrozenPacket(p, dt)); } catch { dyingPlayers.delete(p); }
   }
 }
 
@@ -556,6 +384,7 @@ function broadcastUpdate(dt) {
 
   for (const player of world.players.values()) {
     if (!player.ws || player.ws.readyState !== WebSocket.OPEN) continue;
+    if (player.joinWarmupUntil > Date.now()) continue;
     try {
       const packet = buildUpdatePacket(player, topPlayers, hsTop, dt);
       player.ws.send(packet);
@@ -627,7 +456,7 @@ function buildInventoryPacket(topPlayers, me) {
 
   const w = new BinaryWriter(32 + entries.length * 8);
   w.writeUint8(3);
-  w.writeInt16(world.realPlayerCount());   // xi -- online player count (bots excluded)
+  w.writeInt16(world.players.size);   // xi -- online player count
   w.writeInt16(myRank);               // mf -- my rank (Int16)
   w.writeInt8(entries.length);        // gd count (Int8 signed, g.f() = getInt8)
   for (const p of entries) {
@@ -739,17 +568,8 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   // wrong bytes for any tick where an ability orb was picked up.
 
   // Section 4: New players
-  // The first packet a real player receives carries the whole current roster
-  // (so worms that existed before it connected -- bots or earlier players --
-  // are registered in the client); after that only players that joined since
-  // the previous tick are sent, as before.
-  let roster = world.newPlayers;
-  if (!me.rosterSent) {
-    me.rosterSent = true;
-    roster = Array.from(world.players.values());
-  }
-  w.writeVarInt(roster.length);
-  for (const p of roster) {
+  w.writeVarInt(world.newPlayers.length);
+  for (const p of world.newPlayers) {
     w.writeInt16(p.id);
     w.writeInt16(p.skin_id);
     w.writeInt16(p.eyes_id);
@@ -868,10 +688,8 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   w.writeFloat32(0); // food_nearby_x
   w.writeFloat32(0); // food_nearby_y
 
-  // Active abilities. Membership alone means "running" -- updateAbilityEffects
-  // deletes expired slots at the top of every tick -- so charge is written
-  // as-is; it now starts at 0 (nothing consumed yet) and must still be sent.
-  const activeAbilities = Object.values(me.abilities);
+  // Active abilities
+  const activeAbilities = Object.values(me.abilities).filter(a => a.charge > 0);
   w.writeVarInt(activeAbilities.length);
   for (const ab of activeAbilities) {
     w.writeInt8(ab.type);
@@ -906,4 +724,4 @@ function buildMinimapPacket() {
   return w.toBuffer();
 }
 
-module.exports = { startGameServer, createSession, consumeSession, authenticateJoin, getPlayerCount };
+module.exports = { startGameServer, createSession, consumeSession, getPlayerCount };
