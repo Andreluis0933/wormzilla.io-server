@@ -39,6 +39,13 @@ def mix(a, b, t):
 
 
 # ── skin segment sprites ────────────────────────────────────────────────
+# The body bead of the original worm (images/default.webp, first 80x80 cell)
+# is the shade map every skin is built on: reusing its luminance keeps the
+# round, glossy look of the original worms instead of inventing a new light.
+BODY_BEAD = os.path.join(os.path.dirname(__file__), '..', '..', 'images', 'default.webp')
+_bead_cache = {}
+
+
 def skin_grid(size):
     n = size * SS
     lin = (np.arange(n) + 0.5) / n * 2.0 - 1.0
@@ -46,71 +53,66 @@ def skin_grid(size):
     return x, y
 
 
+def skin_bead(size):
+    """Alpha + normalised shading of the original bead at `size` supersampled."""
+    if size in _bead_cache:
+        return _bead_cache[size]
+    n = size * SS
+    img = Image.open(BODY_BEAD).convert('RGBA').crop((0, 0, 80, 80)).resize((n, n), Image.LANCZOS)
+    a = np.asarray(img, dtype=np.float64)
+    alpha = np.clip(a[:, :, 3] / 255.0, 0.0, 1.0)
+    lum = (0.299 * a[:, :, 0] + 0.587 * a[:, :, 1] + 0.114 * a[:, :, 2]) / 255.0
+    # the 80x80 cell touches the eye sprite, which would show up as a sliver on
+    # the rim of every skin: keep only the disk the bead itself occupies
+    x, y = skin_grid(size)
+    disk = np.clip((0.985 - np.sqrt(x * x + y * y)) * 40.0, 0.0, 1.0)
+    alpha = alpha * disk
+    solid = (alpha > 0.5) & (disk > 0.5)
+    lo = float(np.percentile(lum[solid], 1.0))
+    hi = float(np.percentile(lum[solid], 99.0))
+    shade = np.clip((lum - lo) / max(hi - lo, 1e-3), 0.0, 1.0)
+    _bead_cache[size] = (alpha, shade)
+    return _bead_cache[size]
+
+
 def skin_sprite(pattern, color, slice_index, slices, size=56, seed=0):
     x, y = skin_grid(size)
     r = np.sqrt(x * x + y * y)
-    mask = r <= 0.98
-    edge = np.clip((0.98 - r) * 6.0, 0, 1)
-
+    alpha, shade = skin_bead(size)
     phase = slice_index / float(slices) * 2.0 * math.pi
-    if pattern == 0:      # plain
-        pat = np.ones_like(x)
-    elif pattern == 1:    # diagonal stripes
-        pat = 0.5 + 0.5 * np.sin(9.0 * (x + y) + phase)
-    elif pattern == 2:    # horizontal bands
-        pat = 0.5 + 0.5 * np.sin(10.0 * y + phase)
-    elif pattern == 3:    # dots
-        pat = (np.sin(7.0 * x + phase) * np.sin(7.0 * y)) > 0.15
-        pat = pat.astype(np.float64)
-    elif pattern == 4:    # rings
-        pat = 0.5 + 0.5 * np.sin(11.0 * r + phase)
-    elif pattern == 5:    # checker
-        pat = (np.sign(np.sin(6.0 * x + phase)) * np.sign(np.sin(6.0 * y)) > 0).astype(float)
-    elif pattern == 6:    # scales
-        pat = 0.5 + 0.5 * np.sin(9.0 * y + 5.0 * np.abs(np.sin(6.0 * x + phase)))
-    elif pattern == 7:    # zigzag
-        pat = ((x * 5.0 + phase) % 2.0 - 1.0)
-        pat = np.abs(pat)
-    elif pattern == 8:    # swirl
-        ang = np.arctan2(y, x)
-        pat = 0.5 + 0.5 * np.sin(4.0 * ang + 7.0 * r + phase)
-    elif pattern == 9:    # two-tone split
-        pat = (np.sign(x * math.cos(phase) + y * math.sin(phase)) > 0).astype(float)
-    elif pattern == 10:   # stars
-        ang = np.arctan2(y, x)
-        star = np.cos(5.0 * ang + phase) * 0.6 + 0.4 - r
-        pat = (star > 0.35).astype(float)
-    elif pattern == 11:   # bubbles
-        rng = random.Random(seed * 977 + 13)
-        pat = np.zeros_like(x)
-        for _ in range(4):
-            cx, cy = rng.uniform(-0.55, 0.55), rng.uniform(-0.55, 0.55)
-            rad = rng.uniform(0.14, 0.26)
-            pat = np.maximum(pat, (((x - cx) ** 2 + (y - cy) ** 2) < rad * rad).astype(float) * 0.9)
-    elif pattern == 12:   # candy stripes (worm doce)
-        pat = 0.5 + 0.5 * np.sin(13.0 * (x * 0.8 + y * 0.6) + phase * 2.0)
-        pat = (pat > 0.6).astype(float) * 0.85
-    else:                 # gradient slice
-        pat = np.full_like(x, 0.25 + 0.5 * (slice_index / float(slices)))
-
-    # 3D body shading: light from the upper left, dark rim
-    light = np.clip(0.55 - 0.55 * (x * 0.7 + y * 0.7), 0.0, 1.4)
-    halo = np.clip(1.0 - 0.45 * np.clip(r - 0.35, 0, 1) / 0.65, 0.0, 1.0)
-    gloss = np.clip(1.25 - 2.4 * np.sqrt((x + 0.38) ** 2 + (y + 0.38) ** 2), 0, 1)
-
     base = np.array(color, dtype=np.float64)
-    pat = np.asarray(pat, dtype=np.float64)
-    if pat.ndim == 0:
-        pat = np.full_like(x, float(pat))
-    pat = np.clip(pat, 0.0, 1.0)
-    pattern_amt = 0.84 + 0.40 * pat
-    col = base[None, None, :] * (0.72 + 0.55 * light)[:, :, None]
-    col = col * halo[:, :, None] * pattern_amt[:, :, None]
-    col = col + (255.0 - col) * (0.55 * gloss)[:, :, None]
+    accent = np.array(ACCENTS[(seed + 3 * slice_index) % len(ACCENTS)], dtype=np.float64)
+
+    pat = np.ones_like(x)      # brightness multiplier
+    blend = np.zeros_like(x)   # how much of the accent colour takes over
+    if pattern == 0:           # simple: the bare original bead
+        pass
+    elif pattern == 1:         # classic: darker seam ring near the rim
+        pat = np.where(r > 0.72, 0.84, 1.0)
+    elif pattern == 2:         # colourfull: two-tone halves
+        blend = ((x * math.cos(phase) + y * math.sin(phase)) > 0).astype(np.float64) * 0.65
+    elif pattern == 3:         # vibrant: crisp rings
+        pat = np.where(np.sin(9.0 * r - phase) > 0, 1.0, 0.86)
+    elif pattern == 4:         # zebra: crisp diagonal bands
+        pat = np.where(np.sin(6.0 * (x + y) + phase) > 0, 1.0, 0.78)
+    else:                      # galaxi: round speckles in the accent colour
+        rng = random.Random(seed * 977 + slice_index * 31 + 7)
+        dots = np.zeros_like(x)
+        for _ in range(5):
+            cx, cy = rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5)
+            rad = rng.uniform(0.11, 0.17)
+            dots = np.maximum(dots, (((x - cx) ** 2 + (y - cy) ** 2) < rad * rad).astype(float))
+        blend = np.clip(dots * 0.8, 0, 1)
+
+    light = (0.55 + 0.60 * shade)[:, :, None]
+    gloss = np.clip((shade - 0.82) / 0.18, 0.0, 1.0)[:, :, None]
+    col = base[None, None, :] * light * pat[:, :, None]
+    col = col + (accent[None, None, :] * light - col) * blend[:, :, None]
+    col = col + (255.0 - col) * (0.45 * gloss)
 
     out = np.zeros((size * SS, size * SS, 4), dtype=np.uint8)
     out[:, :, :3] = np.clip(col, 0, 255).astype(np.uint8)
-    out[:, :, 3] = (np.clip(edge, 0, 1) * 255).astype(np.uint8)
+    out[:, :, 3] = (np.clip(alpha, 0, 1) * 255).astype(np.uint8)
     return Image.fromarray(out, 'RGBA').resize((size, size), Image.LANCZOS)
 
 
@@ -909,7 +911,7 @@ def _pack(items, name, max_w=2048, pad=4):
 
 def build_skins():
     items, variants = [], []
-    patterns = 15
+    patterns = 6      # one per catalogue family (Simple .. Galaxi)
     slices = 4
     for pat in range(patterns):
         for hue in range(len(HUES)):

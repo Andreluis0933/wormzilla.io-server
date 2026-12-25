@@ -17,8 +17,7 @@
   var GROUPS = [
     { type: 'eyes', dict: 'eyesDict', label: 'Olhos' },
     { type: 'mouths', dict: 'mouthsDict', label: 'Boca' },
-    { type: 'glasses', dict: 'glassesDict', label: '\u00d3culos' },
-    { type: 'hats', dict: 'hatsDict', label: 'Chap\u00e9us' }
+    { type: 'glasses', dict: 'glassesDict', label: '\u00d3culos' }
   ];
 
   var TOKEN_KEY = 'wormdoce_equip_token';
@@ -396,7 +395,7 @@
   }
 
   // "Acessórios": a worm driven in an arc, already wearing the equipped eyes,
-  // glasses, mouth and hat, drawn exactly where the game puts them.
+  // glasses and mouth, drawn exactly where the game puts them.
   function paintAccTile(canvas) {
     return paint(canvas, function (ctx, w, h) {
       var slices = skinSlices(equipped('skins') || 1);
@@ -425,8 +424,6 @@
       if (glasses) drawAnchored(ctx, glasses, headPt.x, headPt.y, head, rot);
       var mouth = itemSprite('mouths', equipped('mouths') || 89);
       if (mouth) drawAnchored(ctx, mouth, headPt.x, headPt.y, head, rot);
-      drawAnchored(ctx, itemSprite('hats', equipped('hats') || 10) || 'wdh_0',
-        headPt.x, headPt.y, head, rot);
       return true;
     });
   }

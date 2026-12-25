@@ -8,8 +8,15 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
 - O cliente trabalha em unidades pequenas: a minhoca inicial tem ~5 segmentos
   com espaçamento `jb = 0.025 * (5 + 0.9 * segs)` (≈0,25 unidade) e a câmera
   mostra **~11 unidades de largura** (zoom `Pc = 4 + Hi * jb`, `Hi` vem da
-  Seção 11). Por isso `WORLD_HALF` é 120 (não 500): com raio 500 a arena ficava
-  dezenas de telas de distância e a densidade de comida em tela era ~zero.
+  Seção 11). A câmera não depende do tamanho da arena, então o que o jogador
+  vê de doce é `FOOD_COUNT_MAX / (pi * WORLD_HALF^2)`.
+- `WORLD_HALF` voltou ao padrão do cliente (**500**, `WORLD_SIZE` 1000): é a
+  arena original e o raio do anel que o cliente desenha. Com 120 a arena
+  encolhia, o fundo de hexágonos era ampliado e a borda ficava perto demais
+  (as duas coisas são escaladas por `lh`). Para manter a densidade de comida
+  com a arena 17x maior, `FOOD_COUNT_MAX` subiu para 80k — mas **todo o campo
+  é reenviado no join**, então aumentar muito mais transforma o pacote inicial
+  em megabytes (com ~157k o cliente não renderiza mais nada).
 - A borda desenhada pelo cliente é `circle(0, 0, lh)` com `lh = WORLD_HALF`
   enviado no init. Matar na borda derruba a conexão com NET-000, então o
   servidor empurra a cabeça para dentro (`clampToArena`), tanto no movimento
@@ -67,6 +74,21 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
   que o cliente baixa (`media/registry.wormzilla`) — sem tabela duplicada.
 - `db.normalizeSkinCatalog()` roda no boot e descarta skins que não existem no
   catálogo atual (o id space mudou quando o Worm Doce substituiu o original).
+- Catálogo de skins = 6 famílias com os nomes do original, ids 1..120
+  (`Simple`, `Classic Skins`, `Colorfull Worms`, `Vibrant Skins`, `Zebra Skins`,
+  `Galaxi`). A arte não é a do original (aquele catálogo é 1768 logos de times
+  enviados por jogadores, que não estão no repositório e não são nossos): cada
+  skin é gerada a partir do **brilho da bolinha original** (`images/default.webp`,
+  `gen_art.py:skin_bead`), com máscara circular (a célula de 80x80 encosta no
+  sprite dos olhos, que aparecia como um risco na borda) e brilho branco
+  (`glow` colorido vira listra pintada na bolinha lisa).
+- Item de cabeça (chapéus) saiu da tela de escolha: `GROUPS` em
+  `js/wormdoce-store.js` não tem `hats`, o preview do tile não desenha chapéu e
+  `#store-hat` (modal do bundle) fica escondido no `style.css`. O chapéu já
+  equipado continua sendo renderizado pelo cliente.
+- `.wd-views[data-wd-view="home"]` tem `display: grid`, que ganha do `[hidden]`
+  do UA — sem a regra `[hidden]` explícita os tiles da home ficavam aparecendo
+  atrás das seções.
 
 ## Protocolo (Seção 11 = dados do meu jogador)
 

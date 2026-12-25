@@ -64,35 +64,37 @@ def encode(obj):
 
 
 def build_catalog(meta, count_per_cat=20):
-    """Worm Doce skin catalogue: candy families, one shared free tier.
+    """Worm Doce skin catalogue, styled after the original game.
 
-    The upstream catalogue had 1768 entries spread over 130 categories (flags,
-    football clubs, ...) that all pointed at the same handful of redrawn
-    sprites. Worm Doce ships its own catalogue instead: six candy families,
-    each built from a different pair of procedural patterns, every skin free
-    and immediately equipable (catalogue type 0, price 0).
+    The upstream catalogue had 1768 player-uploaded entries (team logos, flags)
+    across 130 categories; that art is not in this repository and is not ours
+    to copy. What is kept is the shape and the naming of the original
+    catalogue -- the same six style families, in the original order -- with
+    skins built here from the original worm's own body bead
+    (tools/art/gen_art.py:skin_bead) so the worms look like the original ones:
+    plain glossy beads, not candy. One family per pattern, 20 colours each,
+    every skin free and immediately equipable (catalogue type 0, price 0).
     """
     variants = meta['skinVariants']
     families = [
-        ('Gummy Worms', (0, 1)),
-        ('Gumdrops', (2, 3)),
-        ('Sprinkle Pops', (4, 5)),
-        ('Chocolate Dips', (6, 7)),
-        ('Sour Belts', (8, 9)),
-        ('Cotton Candy', (10, 11)),
+        ('Simple', 0),
+        ('Classic Skins', 1),
+        ('Colorfull Worms', 2),
+        ('Vibrant Skins', 3),
+        ('Zebra Skins', 4),
+        ('Galaxi', 5),
     ]
     hues = 20
     skins, cats, next_id = [], [], 1
-    for k, (name, patterns) in enumerate(families):
+    for k, (name, pattern) in enumerate(families):
         ids = []
         for j in range(count_per_cat):
-            # first half of the family uses the first pattern, second half the
-            # second one, so the 20 entries are 20 distinct variants
-            pattern = patterns[0] if j < count_per_cat // 2 else patterns[1]
-            hue = (j * 2 + k * 3) % hues
+            hue = (j + k * 3) % hues
             variant = variants[pattern * hues + hue]
             slices = variant['slices']
-            glow = variant['glow']
+            # white shine, like the original worms: a tinted glow reads as a
+            # painted stripe on a plain bead
+            glow = 0xFFFFFF
             skins.append({
                 'id': next_id,
                 'prime': '0',

@@ -18,13 +18,22 @@ module.exports = {
   // World
   // Client default: lh=500, ef=4000 (SCALE_THRESHOLD), Og=7000 (GROWTH_FACTOR)
   // All game coordinates must be in [-500, 500] range to match client.
-  WORLD_SIZE: 240,
-  WORLD_HALF: 120,
+  // WORLD_HALF is also sent as the client's `lh`: it is the radius of the ring
+  // the arena is drawn with and scales the tiled background, so it stays at
+  // the client default 500 -- any other value puts the visible border away
+  // from the wall the worms actually stop at.
+  WORLD_SIZE: 1000,
+  WORLD_HALF: 500,
   MAX_PLAYERS: 320,
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
   
   // Food
-  FOOD_COUNT_MAX: parseInt(process.env.FOOD_COUNT_MAX || '9000', 10),
+  // Candy density, not a "looks full" number: the camera only shows ~10 world
+  // units around the worm, so what the player sees is
+  // FOOD_COUNT_MAX / (pi * WORLD_HALF^2). 80k keeps the 0.1 pieces/unit^2 the
+  // game had with the small arena; the whole field is replayed to every player
+  // that joins, so much more than this turns the join packet into megabytes.
+  FOOD_COUNT_MAX: parseInt(process.env.FOOD_COUNT_MAX || '80000', 10),
   // NOTE: must match the client's candy block in portionDict, decoded from
   // media/registry.wormzilla -- candy texture ids are 0-33 (34 entries:
   // "wdf_0".."wdf_33"); ids 34-57 are the death-loot colours below. Ability

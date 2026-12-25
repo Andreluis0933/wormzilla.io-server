@@ -5273,6 +5273,12 @@ body.auth-locked #wz-center-loader .wzil-wrap {
   gap: 12px;
 }
 
+/* the grid above outranks the UA [hidden] rule, so the home tiles would keep
+   showing behind the sections while browsing a category */
+.wd-views[data-wd-view="home"][hidden] {
+  display: none;
+}
+
 .wd-tile {
   display: flex;
   flex-direction: column;
@@ -5383,4 +5389,10 @@ body.auth-locked #wz-center-loader .wzil-wrap {
   .wd-tile-label {
     font-size: 14px;
   }
+}
+
+/* Head items (hats) are not offered in the choice screen: the bundle's own
+   store tab is hidden too, so there is no path to pick one. */
+#store-hat {
+  display: none !important;
 }
