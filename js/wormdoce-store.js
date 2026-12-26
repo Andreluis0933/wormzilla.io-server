@@ -283,38 +283,6 @@
     return true;
   }
 
-  // Same anchoring the client uses: (7, 8) is the box that one head measures,
-  // and (5, 6) is where the head sits inside that box, so the anchor pixel is
-  //   x = w/2 + box/2 - 5,  y = h/2 + box/2 - 6
-  function drawAnchored(ctx, name, hx, hy, headSize, rot) {
-    var f = frame(name);
-    if (!f) return false;
-    var box = f['7'] || f['3'] || headSize;
-    var s = headSize / box;
-    var ax = 0.5 * f['3'] + 0.5 * box - (f['5'] || 0);
-    var ay = 0.5 * f['4'] + 0.5 * box - (f['6'] || 0);
-    ctx.save();
-    ctx.translate(hx, hy);
-    if (rot) ctx.rotate(rot);
-    ctx.drawImage(atlas, f['1'], f['2'], f['3'], f['4'],
-      -ax * s, -ay * s, f['3'] * s, f['4'] * s);
-    ctx.restore();
-    return true;
-  }
-
-  function drawAt(ctx, name, cx, cy, size, rot) {
-    var f = frame(name);
-    if (!f) return false;
-    var s = size / Math.max(f['3'], f['4']);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rot || 0);
-    ctx.drawImage(atlas, f['1'], f['2'], f['3'], f['4'],
-      -f['3'] * s / 2, -f['4'] * s / 2, f['3'] * s, f['4'] * s);
-    ctx.restore();
-    return true;
-  }
-
   function skinSlices(id) {
     var skin = skinById[id] || skinById[1];
     return (skin && skin.base) || [];
@@ -394,62 +362,6 @@
     }, { root: root, rootMargin: '200px' });
   }
 
-  // "Acessórios": a worm driven in an arc, already wearing the equipped eyes,
-  // glasses and mouth, drawn exactly where the game puts them.
-  function paintAccTile(canvas) {
-    return paint(canvas, function (ctx, w, h) {
-      var slices = skinSlices(equipped('skins') || 1);
-      if (!slices.length) return false;
-      var head = Math.min(w, h) * 0.28;
-      var bead = head * 1.35;
-      var count = 7;
-      var pts = [];
-      for (var i = 0; i <= count; i++) {
-        var t = i / count;
-        var ang = 0.22 + t * 1.05;
-        pts.push({
-          x: w * 0.72 - Math.cos(ang) * bead * 0.44 * i,
-          y: h * 0.52 + Math.sin(ang) * bead * 0.44 * i,
-          size: bead * (1 - t * 0.1)
-        });
-      }
-      for (var k = pts.length - 1; k >= 0; k--) {
-        drawAt(ctx, slices[k % slices.length], pts[k].x, pts[k].y, pts[k].size, 0);
-      }
-      var headPt = pts[0];
-      var rot = Math.atan2(headPt.y - pts[1].y, headPt.x - pts[1].x);
-      drawAnchored(ctx, itemSprite('eyes', equipped('eyes') || 40) || 'wde_0',
-        headPt.x, headPt.y, head, rot);
-      var glasses = itemSprite('glasses', equipped('glasses') || 47);
-      if (glasses) drawAnchored(ctx, glasses, headPt.x, headPt.y, head, rot);
-      var mouth = itemSprite('mouths', equipped('mouths') || 89);
-      if (mouth) drawAnchored(ctx, mouth, headPt.x, headPt.y, head, rot);
-      return true;
-    });
-  }
-
-  // "Skins": a handful of candy skins in different colours.
-  function paintSkinTile(canvas) {
-    return paint(canvas, function (ctx, w, h) {
-      var cats = reg['4'] || [];
-      var picks = [];
-      for (var i = 0; i < cats.length && picks.length < 6; i++) {
-        var id = cats[i].list[2] || cats[i].list[0];
-        var slices = skinSlices(id);
-        if (slices.length) picks.push(slices[0]);
-      }
-      if (!picks.length) return false;
-      var cols = 3;
-      var cell = Math.min(w / cols, h / 2);
-      for (var p = 0; p < picks.length; p++) {
-        var cx = ((p % cols) + 0.5) * (w / cols);
-        var cy = (Math.floor(p / cols) + 0.5) * (h / 2);
-        drawAt(ctx, picks[p], cx, cy, cell * 0.78, (p % 2 ? 1 : -1) * 0.42);
-      }
-      return true;
-    });
-  }
-
   function paintItem(ctx, w, type, id) {
     if (type === 'skins') return drawFit(ctx, skinSlices(id)[0], w, 4);
     return drawFit(ctx, itemSprite(type, id), w, 4);
@@ -458,9 +370,8 @@
   // ── panel DOM ───────────────────────────────────────────────────────
   var shop = null;
   var body = null;
-  var titleEl = null;
-  var backBtn = null;
-  var view = 'home';
+  var tabs = [];
+  var VIEWS = [['acc', 'Acess\u00f3rios'], ['skins', 'Skins']];
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -479,17 +390,22 @@
 
     var panel = el('div', 'wd-panel');
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Trocar skin e acess\u00f3rios');
+    panel.setAttribute('aria-label', 'Acess\u00f3rios e skins');
 
     var head = el('div', 'wd-panel-head');
-    backBtn = el('button', 'wd-panel-back');
-    backBtn.type = 'button';
-    backBtn.id = 'wdShopBack';
-    backBtn.setAttribute('aria-label', 'Voltar');
-    backBtn.addEventListener('click', goBack);
-
-    titleEl = el('h3', 'wd-panel-title', 'Trocar visual');
-    titleEl.id = 'wdShopTitle';
+    var list = el('div', 'wd-tabs');
+    list.setAttribute('role', 'tablist');
+    VIEWS.forEach(function (pair) {
+      var tab = el('button', 'wd-tab', pair[1]);
+      tab.type = 'button';
+      tab.id = pair[0] === 'acc' ? 'wdTabAcc' : 'wdTabSkins';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('data-wd-tab', pair[0]);
+      tab.setAttribute('aria-controls', pair[0] === 'acc' ? 'wdViewAcc' : 'wdViewSkins');
+      tab.addEventListener('click', function () { showView(pair[0]); });
+      tabs.push(tab);
+      list.appendChild(tab);
+    });
 
     var close = el('button', 'wd-panel-close', '\u00d7');
     close.type = 'button';
@@ -497,8 +413,7 @@
     close.setAttribute('aria-label', 'Fechar');
     close.addEventListener('click', closePanel);
 
-    head.appendChild(backBtn);
-    head.appendChild(titleEl);
+    head.appendChild(list);
     head.appendChild(close);
 
     body = el('div', 'wd-panel-body');
@@ -509,58 +424,32 @@
     shop.appendChild(panel);
     document.body.appendChild(shop);
 
-    body.appendChild(buildHome());
     body.appendChild(buildGroups());
     body.appendChild(buildSkins());
     initLazyObserver(body);
   }
 
   function showView(next) {
-    view = next;
+    var want = next === 'skins' ? 'skins' : 'acc';
     var views = body.querySelectorAll('[data-wd-view]');
     for (var i = 0; i < views.length; i++) {
-      views[i].hidden = views[i].getAttribute('data-wd-view') !== next;
+      views[i].hidden = views[i].getAttribute('data-wd-view') !== want;
     }
-    titleEl.textContent = next === 'acc' ? 'Acess\u00f3rios'
-      : next === 'skins' ? 'Skins' : 'Trocar visual';
-    backBtn.classList.toggle('is-root', next === 'home');
+    for (var j = 0; j < tabs.length; j++) {
+      var on = tabs[j].getAttribute('data-wd-tab') === want;
+      tabs[j].classList.toggle('is-on', on);
+      tabs[j].setAttribute('aria-selected', on ? 'true' : 'false');
+      tabs[j].setAttribute('tabindex', on ? '0' : '-1');
+    }
     body.scrollTop = 0;
-    if (next === 'home') {
-      paintAccTile(body.querySelector('#wdTileAcc canvas'));
-      paintSkinTile(body.querySelector('#wdTileSkins canvas'));
-    }
     refreshSelection();
-  }
-
-  function goBack() {
-    if (view === 'home') closePanel();
-    else showView('home');
-  }
-
-  function buildHome() {
-    var wrap = el('div', 'wd-views');
-    wrap.setAttribute('data-wd-view', 'home');
-    wrap.appendChild(makeTile('wdTileAcc', 'acc', 'Acess\u00f3rios', paintAccTile));
-    wrap.appendChild(makeTile('wdTileSkins', 'skins', 'Skins', paintSkinTile));
-    return wrap;
-  }
-
-  function makeTile(id, target, label, painter) {
-    var tile = el('button', 'wd-tile');
-    tile.type = 'button';
-    tile.id = id;
-    var canvas = el('canvas', 'wd-tile-art');
-    canvas.setAttribute('data-w', '200');
-    canvas.setAttribute('data-h', '150');
-    tile.appendChild(canvas);
-    tile.appendChild(el('span', 'wd-tile-label', label));
-    tile.addEventListener('click', function () { showView(target); });
-    tile.__painter = painter;
-    return tile;
   }
 
   function buildGroups() {
     var wrap = el('div', 'wd-views');
+    wrap.id = 'wdViewAcc';
+    wrap.setAttribute('role', 'tabpanel');
+    wrap.setAttribute('aria-labelledby', 'wdTabAcc');
     wrap.setAttribute('data-wd-view', 'acc');
     wrap.hidden = true;
     GROUPS.forEach(function (group) {
@@ -573,6 +462,9 @@
 
   function buildSkins() {
     var wrap = el('div', 'wd-views');
+    wrap.id = 'wdViewSkins';
+    wrap.setAttribute('role', 'tabpanel');
+    wrap.setAttribute('aria-labelledby', 'wdTabSkins');
     wrap.setAttribute('data-wd-view', 'skins');
     wrap.hidden = true;
     catalogue('skins').forEach(function (cat) {
@@ -645,14 +537,13 @@
     }
     releaseModelHooks();
     refreshSelection();
-    if (body && view === 'home') paintAccTile(body.querySelector('#wdTileAcc canvas'));
     save(type, id, true);
   }
 
   function openPanel(target) {
     buildPanel();
     shop.classList.add('active');
-    showView(target === 'skins' || target === 'acc' ? target : 'home');
+    showView(target);
   }
 
   function closePanel() {
@@ -661,24 +552,33 @@
 
   // ── wiring ──────────────────────────────────────────────────────────
   // The bundle's own store only opens the full screen modal, which this panel
-  // replaces: those clicks are swallowed in the capture phase.
+  // replaces: those clicks are swallowed in the capture phase. The worm on the
+  // start screen is the same entry point it uses in the original game.
   function intercept() {
     document.addEventListener('click', function (ev) {
       var target = ev.target;
       if (!target || !target.closest) return;
       var store = target.closest('.store-btn');
       var arrow = target.closest('.home-skins-next, .home-skins-prev');
-      if (!store && !arrow) return;
+      var worm = target.closest('.home-center-skins');
+      if (!store && !arrow && !worm) return;
       ev.preventDefault();
       ev.stopPropagation();
-      openPanel(arrow ? 'skins' : null);
+      openPanel(arrow ? 'skins' : 'acc');
     }, true);
 
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && shop && shop.classList.contains('active')) {
         ev.stopPropagation();
-        goBack();
+        closePanel();
+        return;
       }
+      if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
+      var target = ev.target;
+      if (!target || !target.closest || !target.closest('.home-center-skins')) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      openPanel('acc');
     }, true);
   }
 

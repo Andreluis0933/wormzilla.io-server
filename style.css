@@ -317,6 +317,11 @@ header {
   /* border: 2px solid #a45cff; */
   border-radius: 16px;
   box-shadow: 0 0 15px rgba(164, 92, 255, 0.2), inset 0 0 20px rgba(164, 92, 255, 0.05);
+  cursor: pointer;
+}
+.home-center-skins:focus-visible {
+  outline: 3px solid #9cff68;
+  outline-offset: -3px;
 }
 .skins-bg {
   position: absolute;
@@ -5210,52 +5215,54 @@ body.auth-locked #wz-center-loader .wzil-wrap {
   border-bottom: 2px solid #0b0616;
 }
 
-.wd-panel-title {
-  margin: 0;
-  font: 900 18px/1.1 Inter, system-ui, sans-serif;
-  letter-spacing: 0.2px;
-  text-shadow: 0 2px 0 #00000066;
+.wd-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-width: 0;
 }
-
-.wd-panel-back,
+.wd-tab {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 11px 11px 0 0;
+  border: 1.5px solid #0b0616;
+  border-bottom: 0;
+  background: linear-gradient(180deg, #5a2a86, #2a1040);
+  color: #d9b8ff;
+  font: 900 15px/1 Inter, system-ui, sans-serif;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  transition: transform 0.12s, filter 0.12s, color 0.12s;
+}
+.wd-tab:hover {
+  filter: brightness(1.12);
+  color: #fff;
+}
+.wd-tab.is-on {
+  background: linear-gradient(180deg, #a45cff, #5c1fb8);
+  color: #9cff68;
+  box-shadow: 0 0 0 2px #a45cff44, inset 0 1px 0 #ffffff33;
+}
 .wd-panel-close {
   flex: 0 0 auto;
   width: 38px;
   height: 38px;
+  margin-left: auto;
   border-radius: 11px;
   border: 1.5px solid #0b0616;
-  background: linear-gradient(180deg, #a45cff, #5c1fb8);
-  box-shadow: 0 3px 0 #3b0f73;
   cursor: pointer;
   display: grid;
   place-items: center;
   transition: transform 0.12s, filter 0.12s;
-}
-.wd-panel-back:before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-left: 3px solid #ffe0b3;
-  border-bottom: 3px solid #ffe0b3;
-  transform: rotate(45deg);
-  margin-left: 3px;
-}
-.wd-panel-back.is-root:before {
-  transform: rotate(135deg) translate(-3px, -3px);
-}
-.wd-panel-close {
-  margin-left: auto;
   color: #ffe0b3;
   font: 900 20px/1 Inter, system-ui, sans-serif;
   background: linear-gradient(180deg, #ff7ba8, #c41f5b);
   box-shadow: 0 3px 0 #7d1139;
 }
-.wd-panel-back:hover,
 .wd-panel-close:hover {
   filter: brightness(1.08);
   transform: translateY(-1px);
 }
-.wd-panel-back:active,
 .wd-panel-close:active {
   transform: translateY(1px);
 }
@@ -5265,53 +5272,6 @@ body.auth-locked #wz-center-loader .wzil-wrap {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-}
-
-.wd-views[data-wd-view="home"] {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-/* the grid above outranks the UA [hidden] rule, so the home tiles would keep
-   showing behind the sections while browsing a category */
-.wd-views[data-wd-view="home"][hidden] {
-  display: none;
-}
-
-.wd-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 16px;
-  border: 2px solid #0b0616;
-  background: radial-gradient(120% 100% at 50% 0%, #5a2a86 0%, #2a1040 70%);
-  box-shadow: inset 0 1px 0 #ffffff1f, 0 4px 0 #12071f;
-  cursor: pointer;
-  color: #fff;
-  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
-}
-.wd-tile:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06);
-  box-shadow: inset 0 1px 0 #ffffff26, 0 6px 0 #12071f, 0 0 18px #9cff6855;
-}
-.wd-tile:active {
-  transform: translateY(1px);
-  box-shadow: inset 0 1px 0 #ffffff1f, 0 2px 0 #12071f;
-}
-.wd-tile-art {
-  width: 100%;
-  height: auto;
-  max-height: 150px;
-  object-fit: contain;
-}
-.wd-tile-label {
-  font: 900 16px/1 Inter, system-ui, sans-serif;
-  color: #9cff68;
-  text-shadow: 0 2px 0 #00000066;
 }
 
 .wd-group + .wd-group {
@@ -5386,7 +5346,8 @@ body.auth-locked #wz-center-loader .wzil-wrap {
     grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
     gap: 6px;
   }
-  .wd-tile-label {
+  .wd-tab {
+    padding: 0 12px;
     font-size: 14px;
   }
 }

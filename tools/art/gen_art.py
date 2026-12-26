@@ -45,6 +45,12 @@ def mix(a, b, t):
 BODY_BEAD = os.path.join(os.path.dirname(__file__), '..', '..', 'images', 'default.webp')
 _bead_cache = {}
 
+# Official Worm Doce skin ("bolo de morango"): cream sponge under a strawberry
+# glaze with sprinkles. Fixed colours, so it is built once instead of per hue.
+CAKE_CREAM = (250, 233, 203)
+CAKE_GLAZE = (231, 58, 92)
+CAKE_SPRINKLES = ((255, 255, 255), (150, 220, 130), (255, 214, 120))
+
 
 def skin_grid(size):
     n = size * SS
@@ -58,14 +64,14 @@ def skin_bead(size):
     if size in _bead_cache:
         return _bead_cache[size]
     n = size * SS
-    img = Image.open(BODY_BEAD).convert('RGBA').crop((0, 0, 80, 80)).resize((n, n), Image.LANCZOS)
+    img = Image.open(BODY_BEAD).convert('RGBA').crop((0, 0, 64, 64)).resize((n, n), Image.LANCZOS)
     a = np.asarray(img, dtype=np.float64)
     alpha = np.clip(a[:, :, 3] / 255.0, 0.0, 1.0)
     lum = (0.299 * a[:, :, 0] + 0.587 * a[:, :, 1] + 0.114 * a[:, :, 2]) / 255.0
-    # the 80x80 cell touches the eye sprite, which would show up as a sliver on
-    # the rim of every skin: keep only the disk the bead itself occupies
+    # the bead fills the first 64x64 cell of the sheet and the eye sprite starts
+    # right after it: cropping wider bleeds that sprite into every skin's rim
     x, y = skin_grid(size)
-    disk = np.clip((0.985 - np.sqrt(x * x + y * y)) * 40.0, 0.0, 1.0)
+    disk = np.clip((0.995 - np.sqrt(x * x + y * y)) * 40.0, 0.0, 1.0)
     alpha = alpha * disk
     solid = (alpha > 0.5) & (disk > 0.5)
     lo = float(np.percentile(lum[solid], 1.0))
@@ -82,9 +88,13 @@ def skin_sprite(pattern, color, slice_index, slices, size=56, seed=0):
     phase = slice_index / float(slices) * 2.0 * math.pi
     base = np.array(color, dtype=np.float64)
     accent = np.array(ACCENTS[(seed + 3 * slice_index) % len(ACCENTS)], dtype=np.float64)
+    if pattern == 6:           # cake: colours come from the recipe, not the hue
+        base = np.array(CAKE_CREAM, dtype=np.float64)
+        accent = np.array(CAKE_GLAZE, dtype=np.float64)
 
     pat = np.ones_like(x)      # brightness multiplier
     blend = np.zeros_like(x)   # how much of the accent colour takes over
+    glaze = np.zeros_like(x)
     if pattern == 0:           # simple: the bare original bead
         pass
     elif pattern == 1:         # classic: darker seam ring near the rim
@@ -95,7 +105,7 @@ def skin_sprite(pattern, color, slice_index, slices, size=56, seed=0):
         pat = np.where(np.sin(9.0 * r - phase) > 0, 1.0, 0.86)
     elif pattern == 4:         # zebra: crisp diagonal bands
         pat = np.where(np.sin(6.0 * (x + y) + phase) > 0, 1.0, 0.78)
-    else:                      # galaxi: round speckles in the accent colour
+    elif pattern == 5:         # galaxi: round speckles in the accent colour
         rng = random.Random(seed * 977 + slice_index * 31 + 7)
         dots = np.zeros_like(x)
         for _ in range(5):
@@ -103,12 +113,26 @@ def skin_sprite(pattern, color, slice_index, slices, size=56, seed=0):
             rad = rng.uniform(0.11, 0.17)
             dots = np.maximum(dots, (((x - cx) ** 2 + (y - cy) ** 2) < rad * rad).astype(float))
         blend = np.clip(dots * 0.8, 0, 1)
+    else:                      # cake: strawberry glaze poured over the cream
+        edge = -0.04 + 0.07 * np.sin(5.0 * x + phase)
+        glaze = np.clip((edge - y) * 16.0, 0.0, 1.0)
+        blend = glaze * 0.95
+        pat = 1.0 - 0.10 * np.clip(1.0 - np.abs(y - edge) * 16.0, 0.0, 1.0)
 
     light = (0.55 + 0.60 * shade)[:, :, None]
     gloss = np.clip((shade - 0.82) / 0.18, 0.0, 1.0)[:, :, None]
     col = base[None, None, :] * light * pat[:, :, None]
     col = col + (accent[None, None, :] * light - col) * blend[:, :, None]
     col = col + (255.0 - col) * (0.45 * gloss)
+
+    if pattern == 6:
+        rng = random.Random(seed * 131 + slice_index * 17 + 5)
+        for speck in CAKE_SPRINKLES:
+            for _ in range(2):
+                cx, cy = rng.uniform(-0.6, 0.6), rng.uniform(-0.6, -0.06)
+                rad = rng.uniform(0.05, 0.08)
+                dot = (((x - cx) ** 2 + (y - cy) ** 2) < rad * rad).astype(np.float64)
+                col = col + (np.array(speck, dtype=np.float64) - col) * (dot * glaze * 0.9)[:, :, None]
 
     out = np.zeros((size * SS, size * SS, 4), dtype=np.uint8)
     out[:, :, :3] = np.clip(col, 0, 255).astype(np.uint8)
@@ -923,6 +947,13 @@ def build_skins():
                 items.append({'name': nm, 'img': skin_sprite(pat, color, s, slices, seed=pat * 31 + hue)})
                 names.append(nm)
             variants.append({'slices': names, 'glow': (accent[0] << 16) | (accent[1] << 8) | accent[2]})
+
+    names = []
+    for s in range(slices):
+        nm = 'wds_cake_%d' % s
+        items.append({'name': nm, 'img': skin_sprite(6, CAKE_CREAM, s, slices, seed=6)})
+        names.append(nm)
+    variants.append({'slices': names, 'glow': 0xFFFFFF})
     return items, variants
 
 

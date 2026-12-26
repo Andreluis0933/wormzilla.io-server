@@ -76,19 +76,28 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
   catálogo atual (o id space mudou quando o Worm Doce substituiu o original).
 - Catálogo de skins = 6 famílias com os nomes do original, ids 1..120
   (`Simple`, `Classic Skins`, `Colorfull Worms`, `Vibrant Skins`, `Zebra Skins`,
-  `Galaxi`). A arte não é a do original (aquele catálogo é 1768 logos de times
+  `Galaxi`) + a skin oficial `Bolo de Morango` (id 121, família listada em
+  primeiro). A arte não é a do original (aquele catálogo é 1768 logos de times
   enviados por jogadores, que não estão no repositório e não são nossos): cada
   skin é gerada a partir do **brilho da bolinha original** (`images/default.webp`,
-  `gen_art.py:skin_bead`), com máscara circular (a célula de 80x80 encosta no
-  sprite dos olhos, que aparecia como um risco na borda) e brilho branco
-  (`glow` colorido vira listra pintada na bolinha lisa).
+  `gen_art.py:skin_bead`), com máscara circular e brilho branco (`glow` colorido
+  vira listra pintada na bolinha lisa).
+- A bolinha é a **primeira célula de 64x64** de `images/default.webp` (a folha
+  tem 4 sprites de 64: bolinha, olhos, boca, estrela). Recortar 80x80 puxa a
+  borda do sprite dos olhos e desenha um risco escuro na lateral de toda skin.
+- `media/registry.wormzilla` aponta o atlas com `?v=<sha1 curto>`
+  (`build_registry.py`): estático é servido com cache de 1h, e sem isso um
+  cliente com o atlas antigo leria os offsets novos em pixels velhos.
 - Item de cabeça (chapéus) saiu da tela de escolha: `GROUPS` em
   `js/wormdoce-store.js` não tem `hats`, o preview do tile não desenha chapéu e
   `#store-hat` (modal do bundle) fica escondido no `style.css`. O chapéu já
   equipado continua sendo renderizado pelo cliente.
-- `.wd-views[data-wd-view="home"]` tem `display: grid`, que ganha do `[hidden]`
-  do UA — sem a regra `[hidden]` explícita os tiles da home ficavam aparecendo
-  atrás das seções.
+- A tela de escolha (`#wdShop`, em `js/wormdoce-store.js`) agora são duas abas
+  no topo (`#wdTabAcc`/`#wdTabSkins`), a grade embaixo e o `#wdShopClose` (×)
+  para voltar ao menu. Ela abre pelo clique na minhoca do menu
+  (`.home-center-skins`), pelas setas do carrossel (direto em Skins) e pelo
+  botão `.store-btn`; a captura de clique é na fase de captura para o bundle não
+  abrir o modal dele.
 
 ## Protocolo (Seção 11 = dados do meu jogador)
 

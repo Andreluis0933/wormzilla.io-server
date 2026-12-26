@@ -7,6 +7,7 @@ the atlases produced by gen_art.py. Old /media/skins|wears frames are dropped so
 the client never waits on files that do not exist.
 """
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -107,6 +108,21 @@ def build_catalog(meta, count_per_cat=20):
             ids.append(next_id)
             next_id += 1
         cats.append({'name': name, 'list': ids})
+
+    # Official Worm Doce skin (strawberry cake). It takes the last id so the ids
+    # players already have keep meaning the same skin, but its family is listed
+    # first so it is the first thing seen in the Skins tab.
+    cake = variants[len(families) * hues]
+    skins.append({
+        'id': next_id,
+        'prime': '0',
+        'base': list(cake['slices']),
+        'glow': [0xFFFFFF] * len(cake['slices']),
+        'alpha': [1.0] * len(cake['slices']),
+        '4': 0,
+        '5': 0,
+    })
+    cats.insert(0, {'name': 'Bolo de Morango', 'list': [next_id]})
     return skins, cats
 
 
@@ -129,7 +145,12 @@ def main():
     keep.update(meta['atlases'])
     # Slot "0" is one of the three images the client loads eagerly, so every
     # Worm Doce frame (merge_atlas.py) lives in the single atlas mapped here.
-    keep['0'] = '/images/wd/atlas.webp'
+    # Static files are served with a 1h cache, so the URL carries the atlas
+    # digest: without it a client that cached the previous release would read
+    # the new frame offsets out of old pixels.
+    atlas_path = os.path.join(ROOT, 'images', 'wd', 'atlas.webp')
+    digest = hashlib.sha1(open(atlas_path, 'rb').read()).hexdigest()[:8]
+    keep['0'] = '/images/wd/atlas.webp?v=' + digest
     reg['1'] = keep
 
     # 2. frames: defaults + ability orbs + our sprites (old /media frames dropped)
