@@ -108,6 +108,53 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
   preview (`TypeError ... reading 'ja'`) e a tela toda fica em "Loading...".
 - `#wzsCoins`/wallet continuam escondidos: o jogo não vende nada.
 
+## Banco de dados e persistência (não perder contas)
+
+- O banco é **uma imagem SQLite** (`sql.js`) mantida em memória e despejada
+  inteira a cada escrita (`saveDb`, em `server/database.js`). Não existe tabela
+  por usuário em disco: é um arquivo só.
+- Alvo durável, em ordem de preferência (`persistence()`):
+  - `DATABASE_URL` → a imagem inteira é espelhada no Postgres, tabela
+    `game_db` (id 1, `BYTEA`), com flush debounced de 1s e flush no SIGTERM.
+    Se o Postgres não responder no boot o servidor **não cai para o arquivo**
+    (isso bifurcaria os dados); só com `DB_ALLOW_FILE_FALLBACK=1`.
+  - `DB_PATH`/`DATA_DIR` apontando para **fora** de `server/` (um volume
+    montado) → arquivo com escrita atômica (`game.db.bin.tmp` + rename).
+- `REQUIRE_DB_PERSISTENCE=1` (ligado no `fly.toml`) faz o boot **falhar** em vez
+  de rodar num disco descartável. Sem ele, só um aviso no log.
+- `fly.toml` monta o volume `wormdoce_data` em `/data` e aponta
+  `DB_PATH=/data/game.db.bin`. Volume vazio no primeiro boot é **semeado** com
+  `server/db/game.db.bin` que vem na imagem (não começa vazio).
+- Consequência prática: **deploy sem volume e sem `DATABASE_URL` zera contas e
+  pontos** — por isso o guard existe. Testes em `server/persistence.test.js`
+  cobrem o restart e o seed.
+
+### Runbook do primeiro deploy com volume (Fly)
+
+As contas que estão no ar hoje vivem na **camada da máquina em execução**, não
+na imagem, então o passo 1 não é opcional:
+
+```sh
+# 1. backup do banco que está rodando (antes de qualquer deploy)
+fly ssh console -a wormdoce-io -C "cat /app/server/db/game.db.bin" > backup-game.db.bin
+
+# 2. volume na mesma região da máquina
+fly volumes create wormdoce_data -a wormdoce-io --region gru --size 1
+
+# 3. joga o backup dentro do volume (banco pequeno: base64 na linha de comando)
+B64=$(base64 -w0 backup-game.db.bin)
+fly machine run --rm -a wormdoce-io --region gru --volume wormdoce_data:/data \
+  --entrypoint /bin/sh "$(fly image show -a wormdoce-io --json | jq -r '.Tags[0]')" \
+  -c "echo $B64 | base64 -d > /data/game.db.bin && ls -l /data"
+
+# 4. deploy (o guard confirma que /data está montado)
+fly deploy -a wormdoce-io
+fly logs -a wormdoce-io   # deve mostrar: [DB] Store: volume -> /data/game.db.bin
+```
+
+Conferência depois do deploy: login, pontos e leaderboard do topo continuam os
+mesmos de antes; e o arquivo em `/data` recebe escrita a cada partida.
+
 ## Protocolo (Seção 11 = dados do meu jogador)
 
 - `yl()`: flags Int8, `kb` Float32 quando bit1, `Hi` Float32 quando bit2 (bit

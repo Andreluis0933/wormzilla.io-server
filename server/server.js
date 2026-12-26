@@ -825,6 +825,18 @@ async function startServer() {
   });
 
   startGameServer(server);
+
+  // Every deploy stops the machine with SIGTERM. Flush before leaving so the
+  // debounced Postgres save cannot swallow the last writes.
+  ['SIGTERM', 'SIGINT'].forEach((sig) => {
+    process.on(sig, () => {
+      console.log(`[DB] ${sig}: flushing before shutdown`);
+      Promise.resolve()
+        .then(() => db.flush())
+        .catch((e) => console.error('[DB] flush failed:', e.message))
+        .finally(() => process.exit(0));
+    });
+  });
 }
 
 startServer().catch(err => {

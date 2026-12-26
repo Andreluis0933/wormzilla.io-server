@@ -8,6 +8,18 @@ primary_region = 'gru'
 
 [build]
 
+[env]
+  # The game database is a single SQLite image. Point it at the mounted volume
+  # below, otherwise every deploy starts from the image layer and wipes the
+  # accounts. REQUIRE_DB_PERSISTENCE makes the server refuse to boot instead of
+  # quietly running on a throwaway disk (see server/database.js).
+  DB_PATH = '/data/game.db.bin'
+  REQUIRE_DB_PERSISTENCE = '1'
+
+[[mounts]]
+  source = 'wormdoce_data'
+  destination = '/data'
+
 [http_service]
   internal_port = 8080
   force_https = true

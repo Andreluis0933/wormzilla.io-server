@@ -7,7 +7,23 @@ const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const cfg = require('./config');
 
-const DB_PATH = path.join(__dirname, 'db', 'game.db.bin');
+// The database is a single SQLite image that is dumped to disk between saves.
+// On a container host that disk is the image layer, which every deploy throws
+// away -> accounts and points are gone. A durable target therefore has to be
+// configured in production: a mounted volume (DB_PATH/DATA_DIR outside the app
+// directory) or the Postgres mirror (DATABASE_URL).
+const DEFAULT_DB_PATH = path.join(__dirname, 'db', 'game.db.bin');
+const APP_DIR = __dirname + path.sep;
+
+function resolveDbPath() {
+  if (process.env.DB_PATH) return path.resolve(process.env.DB_PATH);
+  if (process.env.DATA_DIR) {
+    return path.join(path.resolve(process.env.DATA_DIR), 'game.db.bin');
+  }
+  return DEFAULT_DB_PATH;
+}
+
+const DB_PATH = resolveDbPath();
 
 let db = null;
 let SQL = null;
@@ -15,6 +31,38 @@ let SQL = null;
 function getDb() {
   if (!db) throw new Error('Database not initialized');
   return db;
+}
+
+function persistence() {
+  if (pgEnabled()) {
+    // The mirror only counts as storage when the driver is actually loadable.
+    const driver = getPgPool();
+    return {
+      durable: !!driver,
+      mode: driver ? 'postgres' : 'postgres (driver missing)',
+      target: String(process.env.DATABASE_URL).replace(/\/\/[^@/]*@/, '//***@'),
+    };
+  }
+  const durable = !path.resolve(DB_PATH).startsWith(APP_DIR);
+  return { durable, mode: durable ? 'volume' : 'image', target: DB_PATH };
+}
+
+// Starting with a DB inside the image is a silent data-loss trap: the game
+// happily writes users there and the next deploy resets everything. Refuse to
+// boot when the host asks for persistence (REQUIRE_DB_PERSISTENCE=1) and only
+// warn locally.
+function assertPersistence() {
+  const info = persistence();
+  if (info.durable) return info;
+  const why = pgEnabled()
+    ? 'DATABASE_URL is set but the "pg" driver is not available'
+    : `the database at ${DB_PATH} lives inside the app image and is wiped on every deploy; ` +
+      'point DB_PATH/DATA_DIR at a mounted volume or set DATABASE_URL';
+  if (process.env.REQUIRE_DB_PERSISTENCE === '1') {
+    throw new Error('[DB] refusing to start without durable storage: ' + why);
+  }
+  console.warn('[DB] WARNING no durable storage: ' + why);
+  return info;
 }
 
 // ─── Durable backing store (PostgreSQL) ────────────────────────────────────
@@ -85,23 +133,49 @@ function schedulePgSave() {
 
 function saveDb() {
   try {
-    const data = db.export();
-    fs.writeFileSync(DB_PATH, Buffer.from(data));
+    const data = Buffer.from(db.export());
+    fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+    // Write then rename: a crash mid-write must not leave a truncated image
+    // behind, since that image is the whole database.
+    const tmp = DB_PATH + '.tmp';
+    fs.writeFileSync(tmp, data);
+    fs.renameSync(tmp, DB_PATH);
   } catch (e) {
     console.error('[DB] save error:', e.message);
   }
   schedulePgSave();
 }
 
+// Run before shutdown so a rolling deploy does not drop the last second of
+// writes that the debounced Postgres flush is still holding.
+async function flush() {
+  if (pgSaveTimer) {
+    clearTimeout(pgSaveTimer);
+    pgSaveTimer = null;
+  }
+  if (!db) return;
+  if (pgEnabled()) await pgFlush();
+  else saveDb();
+}
+
 async function init() {
   if (db) return db;
   SQL = await initSqlJs();
 
+  const store = assertPersistence();
+
   let pgImage = null;
-  try {
-    pgImage = await pgLoadImage();
-  } catch (e) {
-    console.error('[DB][pg] load error:', e.message);
+  if (pgEnabled()) {
+    try {
+      pgImage = await pgLoadImage();
+    } catch (e) {
+      // Falling back to the local file would fork the data: the next flush
+      // overwrites the authoritative copy with this stale one.
+      if (process.env.DB_ALLOW_FILE_FALLBACK !== '1') {
+        throw new Error('[DB][pg] cannot load the database image: ' + e.message);
+      }
+      console.error('[DB][pg] load error, using the local file:', e.message);
+    }
   }
 
   if (pgImage) {
@@ -109,9 +183,19 @@ async function init() {
   } else if (fs.existsSync(DB_PATH)) {
     const data = fs.readFileSync(DB_PATH);
     db = new SQL.Database(data);
+  } else if (fs.existsSync(DEFAULT_DB_PATH)) {
+    // First boot on an empty volume: start from the snapshot shipped in the
+    // image instead of an empty database, otherwise the mount would look like
+    // a fresh install and every account would be missing.
+    fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+    fs.copyFileSync(DEFAULT_DB_PATH, DB_PATH);
+    db = new SQL.Database(fs.readFileSync(DB_PATH));
+    console.log('[DB] Seeded ' + DB_PATH + ' from the shipped snapshot');
   } else {
     db = new SQL.Database();
   }
+
+  console.log(`[DB] Store: ${store.mode} -> ${store.target}`);
 
   db.run(`
     CREATE TABLE IF NOT EXISTS users (
@@ -589,6 +673,9 @@ function formatUserResponse(user, servers = []) {
 
 module.exports = {
   init,
+  flush,
+  persistence,
+  dbPath: () => DB_PATH,
   getDb,
   run,
   queryAll,
