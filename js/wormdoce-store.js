@@ -1,26 +1,28 @@
 /*
- * Worm Doce shop panel.
+ * Worm Doce store controller.
  *
- * The bundled client ships a full screen store that can only equip things in
- * memory (`Pa(id, type)`): the sprite swaps, nothing is persisted, and the
- * wallet/price UI around it is cosmetic. This file replaces that screen with a
- * small panel that floats over the start screen, draws the catalogue straight
- * from the registry the client downloads, and writes every pick to
- * /api/select-property so it survives reloads.
+ * The client bundle already draws the store screen (#wzs-store): category rail,
+ * carousel, live preview and the in-memory equip call (Pa). What it does not do
+ * is anything around that: nothing is persisted, and the screen still carries
+ * the upstream cart/coin chrome (Add, Remove, Buy, Get Coins) of a shop this
+ * game does not have -- every item here is free.
  *
- * Equipping goes through the client's own profile model (`Pa`), which is what
- * redraws the start screen preview with skin and accessories together.
+ * So this file keeps the original screen and its behaviour (browse = try on)
+ * and adds the rest: persistence through /api/select-property, a single
+ * "Selecionar" button with the item name, the opening shortcuts (worm in the
+ * menu, menu arrows, Esc) and Portuguese labels.
  */
 (function () {
   'use strict';
 
-  var GROUPS = [
-    { type: 'eyes', dict: 'eyesDict', label: 'Olhos' },
-    { type: 'mouths', dict: 'mouthsDict', label: 'Boca' },
-    { type: 'glasses', dict: 'glassesDict', label: '\u00d3culos' }
-  ];
-
   var TOKEN_KEY = 'wormdoce_equip_token';
+
+  var GROUPS = {
+    'store-eyes': { type: 'eyes', label: 'Olhos' },
+    'store-mouth': { type: 'mouths', label: 'Boca' },
+    'store-glasses': { type: 'glasses', label: '\u00d3culos' },
+    'store-hat': { type: 'hats', label: 'Chap\u00e9u' }
+  };
 
   // ── session token ───────────────────────────────────────────────────
   // Same obfuscation the login bridge uses for wtr_config.
@@ -212,9 +214,28 @@
       });
   }
 
-  // ── registry (catalogue + atlas) ────────────────────────────────────
-  // Mirrors the client's XOR obfuscation, so the shop lists exactly what the
-  // game itself downloaded and can draw the sprites from the same atlas.
+  // While the store is open the bundle applies every browsed item (the preview
+  // is the try on). Browsing must not change what the player owns, so those
+  // calls are held back: only the Select button commits (and saves). At boot
+  // the client re-applies the saved pick and that path is untouched.
+  var committing = false;
+
+  function wrapEquip(m) {
+    if (!m || m.__wdEquipWrapped) return;
+    var orig = m.Pa;
+    m.Pa = function (id, type) {
+      if (isOpen() && !committing) {
+        refresh();
+        return undefined;
+      }
+      return orig.apply(this, arguments);
+    };
+    m.__wdEquipWrapped = true;
+  }
+
+  // ── registry (names and positions for the pick label) ───────────────
+  // Mirrors the client's XOR obfuscation, so the label always describes the id
+  // the store is previewing.
   function decodeRegistry(text) {
     text = String(text || '').trim();
     var seed = parseInt(text.substring(0, 2), 16);
@@ -243,362 +264,279 @@
   }
 
   var reg = null;
-  var frames = null;
-  var atlas = null;
-  var skinById = {};
+  var skinCats = [];
+  var accIds = {};
 
+  // Several upstream ids share one sprite (they were remapped onto our art), so
+  // the pick is described by the same deduplicated list the store walks.
   function loadCatalogue() {
     return fetch('/media/registry.wormzilla', { credentials: 'same-origin' })
       .then(function (res) { return res.text(); })
       .then(function (text) {
         reg = decodeRegistry(text);
-        frames = reg['3'] || {};
-        skinById = {};
-        (reg.skinArrayDict || []).forEach(function (s) { skinById[s.id] = s; });
-        var src = (reg['1'] && reg['1']['0']) || '/images/wd/atlas.webp';
-        return new Promise(function (resolve) {
-          atlas = new Image();
-          atlas.onload = atlas.onerror = function () { resolve(reg); };
-          atlas.src = src;
+        skinCats = (reg['4'] || []).map(function (c) {
+          return { name: c.name, ids: (c.list || []).slice() };
         });
+        Object.keys(GROUPS).forEach(function (btn) {
+          var type = GROUPS[btn].type;
+          var dict = reg[type + 'Dict'] || {};
+          var seen = {};
+          var ids = [];
+          Object.keys(dict)
+            .map(function (k) { return parseInt(k, 10); })
+            .sort(function (a, b) { return a - b; })
+            .forEach(function (id) {
+              var sprite = id && dict[String(id)] && dict[String(id)]['0'];
+              if (!sprite || seen[sprite]) return;
+              seen[sprite] = 1;
+              ids.push(id);
+            });
+          accIds[type] = ids;
+        });
+        refresh();
       });
   }
 
-  function frame(name) {
-    if (!name || !atlas || !frames) return null;
-    var f = frames[name];
-    if (!f || f['0'] !== '0') return null;
-    return f;
+  // ── store screen ────────────────────────────────────────────────────
+  var store = null;
+  var pickName = {};
+  var pickBtn = {};
+  var view = 'acc';
+
+  function byId(id) { return document.getElementById(id); }
+
+  function isOpen() {
+    return !!store && store.classList.contains('active');
   }
 
-  function drawFit(ctx, name, box, pad) {
-    var f = frame(name);
-    if (!f) return false;
-    var size = box - (pad || 0) * 2;
-    var s = Math.min(size / f['3'], size / f['4']);
-    var w = f['3'] * s;
-    var h = f['4'] * s;
-    ctx.drawImage(atlas, f['1'], f['2'], f['3'], f['4'],
-      (box - w) / 2, (box - h) / 2, w, h);
-    return true;
+  function openStore(target) {
+    if (!store) return;
+    store.classList.add('active');
+    var pill = target === 'skins' ? byId('store-skins') : byId('store-wears');
+    if (pill && !pill.classList.contains('active')) pill.click();
+    view = target === 'skins' ? 'skins' : 'acc';
+    refresh();
   }
 
-  function skinSlices(id) {
-    var skin = skinById[id] || skinById[1];
-    return (skin && skin.base) || [];
+  function closeStore() {
+    if (store) store.classList.remove('active');
   }
 
-  function itemSprite(type, id) {
-    if (!reg || !id) return null;
-    var dict = reg[type + 'Dict'];
-    var entry = dict && dict[String(id)];
-    return entry ? entry['0'] : null;
+  // The bundle writes the id it is previewing into the meta line ("ID: 12").
+  function metaId(el) {
+    if (!el) return 0;
+    var m = /(\d+)\s*$/.exec(el.textContent || '');
+    return m ? parseInt(m[1], 10) : 0;
   }
 
-  // Deduplicated catalogue: several upstream ids share one sprite (they were
-  // remapped onto our art), so showing every id would repeat the same drawing.
-  function catalogue(type) {
-    if (!reg) return [];
-    if (type === 'skins') {
-      return (reg['4'] || []).map(function (c) {
-        return { name: c.name, ids: c.list.slice() };
-      });
+  function activeGroup() {
+    var nodes = document.querySelectorAll('#wzsAccGroups .wzs-vbtn');
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].classList.contains('active')) return GROUPS[nodes[i].id] || null;
     }
-    var dict = reg[type + 'Dict'] || {};
-    var seen = {};
-    var ids = [];
-    Object.keys(dict)
-      .map(function (k) { return parseInt(k, 10); })
-      .sort(function (a, b) { return a - b; })
-      .forEach(function (id) {
-        if (!id) return;
-        var sprite = dict[String(id)] && dict[String(id)]['0'];
-        if (!sprite || seen[sprite]) return;
-        seen[sprite] = 1;
-        ids.push(id);
-      });
-    return [{ name: '', ids: ids }];
+    return GROUPS['store-eyes'];
   }
 
-  // ── painting ────────────────────────────────────────────────────────
-  function paint(canvas, draw) {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var w = parseInt(canvas.getAttribute('data-w') || '64', 10);
-    var h = parseInt(canvas.getAttribute('data-h') || String(w), 10);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    canvas.style.width = w + 'px';
-    canvas.style.height = h + 'px';
-    var ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    return draw(ctx, w, h) !== false;
-  }
-
-  var lazyQueue = [];
-  var lazyObserver = null;
-
-  function paintLazy(canvas, draw) {
-    if (!('IntersectionObserver' in window) || !lazyObserver) {
-      paint(canvas, draw);
-      return;
+  function currentPick() {
+    if (view === 'skins') {
+      var id = metaId(byId('wzsSkinMeta'));
+      return id ? { type: 'skins', id: id } : null;
     }
-    lazyQueue.push({ canvas: canvas, draw: draw });
-    lazyObserver.observe(canvas);
+    var group = activeGroup();
+    var accId = metaId(byId('wzsAccMeta'));
+    return group && accId ? { type: group.type, id: accId } : null;
   }
 
-  function initLazyObserver(root) {
-    lazyObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        lazyObserver.unobserve(entry.target);
-        for (var i = lazyQueue.length - 1; i >= 0; i--) {
-          if (lazyQueue[i].canvas === entry.target) {
-            paint(lazyQueue[i].canvas, lazyQueue[i].draw);
-            lazyQueue.splice(i, 1);
-          }
+  function position(list, id) {
+    var at = list ? list.indexOf(id) : -1;
+    return at < 0 ? '' : (at + 1) + '/' + list.length;
+  }
+
+  function label(pick) {
+    if (!pick) return '';
+    if (pick.type === 'skins') {
+      for (var i = 0; i < skinCats.length; i++) {
+        var cat = skinCats[i];
+        if (cat.ids.indexOf(pick.id) !== -1) {
+          return cat.name + ' \u00b7 ' + position(cat.ids, pick.id);
         }
-      });
-    }, { root: root, rootMargin: '200px' });
-  }
-
-  function paintItem(ctx, w, type, id) {
-    if (type === 'skins') return drawFit(ctx, skinSlices(id)[0], w, 4);
-    return drawFit(ctx, itemSprite(type, id), w, 4);
-  }
-
-  // ── panel DOM ───────────────────────────────────────────────────────
-  var shop = null;
-  var body = null;
-  var tabs = [];
-  var VIEWS = [['acc', 'Acess\u00f3rios'], ['skins', 'Skins']];
-
-  function el(tag, cls, text) {
-    var node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text) node.textContent = text;
-    return node;
-  }
-
-  function buildPanel() {
-    if (shop) return;
-    shop = el('div');
-    shop.id = 'wdShop';
-
-    var dim = el('div', 'wd-dim');
-    dim.addEventListener('click', closePanel);
-
-    var panel = el('div', 'wd-panel');
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Acess\u00f3rios e skins');
-
-    var head = el('div', 'wd-panel-head');
-    var list = el('div', 'wd-tabs');
-    list.setAttribute('role', 'tablist');
-    VIEWS.forEach(function (pair) {
-      var tab = el('button', 'wd-tab', pair[1]);
-      tab.type = 'button';
-      tab.id = pair[0] === 'acc' ? 'wdTabAcc' : 'wdTabSkins';
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('data-wd-tab', pair[0]);
-      tab.setAttribute('aria-controls', pair[0] === 'acc' ? 'wdViewAcc' : 'wdViewSkins');
-      tab.addEventListener('click', function () { showView(pair[0]); });
-      tabs.push(tab);
-      list.appendChild(tab);
-    });
-
-    var close = el('button', 'wd-panel-close', '\u00d7');
-    close.type = 'button';
-    close.id = 'wdShopClose';
-    close.setAttribute('aria-label', 'Fechar');
-    close.addEventListener('click', closePanel);
-
-    head.appendChild(list);
-    head.appendChild(close);
-
-    body = el('div', 'wd-panel-body');
-    panel.appendChild(head);
-    panel.appendChild(body);
-
-    shop.appendChild(dim);
-    shop.appendChild(panel);
-    document.body.appendChild(shop);
-
-    body.appendChild(buildGroups());
-    body.appendChild(buildSkins());
-    initLazyObserver(body);
-  }
-
-  function showView(next) {
-    var want = next === 'skins' ? 'skins' : 'acc';
-    var views = body.querySelectorAll('[data-wd-view]');
-    for (var i = 0; i < views.length; i++) {
-      views[i].hidden = views[i].getAttribute('data-wd-view') !== want;
+      }
+      return 'Skin ' + pick.id;
     }
-    for (var j = 0; j < tabs.length; j++) {
-      var on = tabs[j].getAttribute('data-wd-tab') === want;
-      tabs[j].classList.toggle('is-on', on);
-      tabs[j].setAttribute('aria-selected', on ? 'true' : 'false');
-      tabs[j].setAttribute('tabindex', on ? '0' : '-1');
-    }
-    body.scrollTop = 0;
-    refreshSelection();
+    var group = activeGroup();
+    var name = group ? group.label : pick.type;
+    var where = position(accIds[pick.type], pick.id);
+    return where ? name + ' \u00b7 ' + where : name;
   }
 
-  function buildGroups() {
-    var wrap = el('div', 'wd-views');
-    wrap.id = 'wdViewAcc';
-    wrap.setAttribute('role', 'tabpanel');
-    wrap.setAttribute('aria-labelledby', 'wdTabAcc');
-    wrap.setAttribute('data-wd-view', 'acc');
-    wrap.hidden = true;
-    GROUPS.forEach(function (group) {
-      var list = catalogue(group.type)[0];
-      if (!list || !list.ids.length) return;
-      wrap.appendChild(makeSection(group.label, group.type, [0].concat(list.ids), true));
-    });
-    return wrap;
+  // Only the visible view is updated: the other one is display:none and gets
+  // refreshed when its tab is opened.
+  function refresh() {
+    var pick = currentPick();
+    var key = view === 'skins' ? 'wzsSkin' : 'wzsAcc';
+    var text = label(pick);
+    if (pickName[key] && pickName[key].textContent !== text) pickName[key].textContent = text;
+    var btn = pickBtn[key];
+    if (!btn) return;
+    var on = !!(pick && equipped(pick.type) === pick.id);
+    btn.classList.toggle('is-on', on);
+    btn.textContent = on ? 'Equipado' : 'Selecionar';
   }
 
-  function buildSkins() {
-    var wrap = el('div', 'wd-views');
-    wrap.id = 'wdViewSkins';
-    wrap.setAttribute('role', 'tabpanel');
-    wrap.setAttribute('aria-labelledby', 'wdTabSkins');
-    wrap.setAttribute('data-wd-view', 'skins');
-    wrap.hidden = true;
-    catalogue('skins').forEach(function (cat) {
-      wrap.appendChild(makeSection(cat.name, 'skins', cat.ids, false));
-    });
-    return wrap;
-  }
-
-  function makeSection(label, type, ids, withNone) {
-    var section = el('section', 'wd-group');
-    if (label) section.appendChild(el('h4', 'wd-group-title', label));
-    var grid = el('div', 'wd-grid');
-    ids.forEach(function (id) {
-      if (!withNone && !id) return;
-      if (withNone && id && !itemSprite(type, id)) return;
-      if (type === 'skins' && !skinSlices(id).length) return;
-      grid.appendChild(makeItem(type, id, !id));
-    });
-    section.appendChild(grid);
-    return section;
-  }
-
-  function makeItem(type, id, isNone) {
-    var btn = el('button', 'wd-item');
-    btn.type = 'button';
-    btn.setAttribute('data-wd-type', type);
-    btn.setAttribute('data-wd-id', String(id));
-    btn.setAttribute('aria-label', isNone ? 'Nenhum' : type + ' ' + id);
-    if (isNone) {
-      btn.classList.add('is-none');
-      btn.appendChild(el('span', 'wd-none-mark', '\u2205'));
-    } else {
-      var canvas = el('canvas', 'wd-item-art');
-      canvas.setAttribute('data-w', '58');
-      canvas.setAttribute('data-h', '58');
-      btn.appendChild(canvas);
-      paintLazy(canvas, function (ctx, w) { paintItem(ctx, w, type, id); });
-    }
-    btn.addEventListener('click', function () { apply(type, id); });
-    return btn;
-  }
-
-  // ── selection + apply ───────────────────────────────────────────────
-  function refreshSelection() {
-    if (!body) return;
-    var items = body.querySelectorAll('.wd-item');
-    var current = { skins: equipped('skins') };
-    GROUPS.forEach(function (g) { current[g.type] = equipped(g.type); });
-    for (var i = 0; i < items.length; i++) {
-      var node = items[i];
-      var type = node.getAttribute('data-wd-type');
-      var id = parseInt(node.getAttribute('data-wd-id'), 10);
-      var active = current[type] === id;
-      node.classList.toggle('is-on', active);
-      node.setAttribute('aria-pressed', active ? 'true' : 'false');
-    }
-  }
-
-  function apply(type, id) {
+  function equip(pick) {
+    if (!pick) return false;
     var m = captureModel() || model;
     if (!m) {
       toast('Aguarde o carregamento do jogo', false);
-      return;
+      return false;
     }
+    committing = true;
     try {
-      m.Pa(id, type);
+      m.Pa(pick.id, pick.type);
     } catch (e) {
       toast('N\u00e3o foi poss\u00edvel aplicar', false);
-      return;
+      return false;
+    } finally {
+      committing = false;
     }
     releaseModelHooks();
-    refreshSelection();
-    save(type, id, true);
+    save(pick.type, pick.id, true);
+    refresh();
+    return true;
   }
 
-  function openPanel(target) {
-    buildPanel();
-    shop.classList.add('active');
-    showView(target);
+  function build() {
+    store = byId('wzs-store');
+    if (!store || store.__wdReady) return !!store;
+    store.__wdReady = true;
+
+    pickName = { wzsSkin: byId('wzsSkinPickName'), wzsAcc: byId('wzsAccPickName') };
+    pickBtn = { wzsSkin: byId('wzsSkinSelect'), wzsAcc: byId('wzsAccSelect') };
+
+    Object.keys(pickBtn).forEach(function (key) {
+      var btn = pickBtn[key];
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        var pick = currentPick();
+        if (!pick) return;
+        if (equipped(pick.type) === pick.id) {
+          toast('J\u00e1 est\u00e1 equipado', true);
+          return;
+        }
+        equip(pick);
+      });
+    });
+
+    var dim = store.querySelector('.wzs-dim');
+    if (dim) dim.addEventListener('click', closeStore);
+
+    ['store-wears', 'store-skins'].forEach(function (id) {
+      var pill = byId(id);
+      if (!pill) return;
+      pill.addEventListener('click', function () {
+        view = id === 'store-skins' ? 'skins' : 'acc';
+        setTimeout(refresh, 0);
+      });
+    });
+
+    // The bundle rewrites the meta line on every category/arrow change.
+    ['wzsSkinMeta', 'wzsAccMeta'].forEach(function (id) {
+      var meta = byId(id);
+      if (!meta) return;
+      new MutationObserver(refresh).observe(meta, {
+        childList: true, characterData: true, subtree: true
+      });
+    });
+
+    var groups = byId('wzsAccGroups');
+    if (groups) {
+      new MutationObserver(refresh).observe(groups, {
+        childList: true, attributes: true, subtree: true, attributeFilter: ['class']
+      });
+    }
+
+    var title = byId('wzsTitle');
+    if (title) {
+      var translate = function () {
+        var now = title.textContent || '';
+        var next = now.replace(/^Store/, 'Loja').replace(/Accessories/g, 'Acess\u00f3rios');
+        if (next !== now) title.textContent = next;
+      };
+      translate();
+      new MutationObserver(translate).observe(title, {
+        childList: true, characterData: true, subtree: true
+      });
+    }
+
+    return true;
   }
 
-  function closePanel() {
-    if (shop) shop.classList.remove('active');
-  }
+  // ── opening shortcuts ───────────────────────────────────────────────
+  // The bundle binds the STORE button and the worm canvas; the other menu entry
+  // points are ours, so they open the same screen instead of a second UI.
+  function wireMenu() {
+    var worm = document.querySelector('.home-center-skins');
+    if (worm) {
+      worm.addEventListener('click', function (ev) {
+        if (!ev.target || !ev.target.closest) return;
+        // the canvas is the bundle's own entry point, the arrows open skins
+        if (ev.target.closest('#skin-prev-canvas, .home-skins-next, .home-skins-prev')) return;
+        openStore('acc');
+      });
+      worm.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
+        ev.preventDefault();
+        openStore('acc');
+      });
+    }
 
-  // ── wiring ──────────────────────────────────────────────────────────
-  // The bundle's own store only opens the full screen modal, which this panel
-  // replaces: those clicks are swallowed in the capture phase. The worm on the
-  // start screen is the same entry point it uses in the original game.
-  function intercept() {
-    document.addEventListener('click', function (ev) {
-      var target = ev.target;
-      if (!target || !target.closest) return;
-      var store = target.closest('.store-btn');
-      var arrow = target.closest('.home-skins-next, .home-skins-prev');
-      var worm = target.closest('.home-center-skins');
-      if (!store && !arrow && !worm) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      openPanel(arrow ? 'skins' : 'acc');
-    }, true);
+    ['home-skins-prev', 'home-skins-next'].forEach(function (cls) {
+      var nodes = document.querySelectorAll('.' + cls);
+      for (var i = 0; i < nodes.length; i++) {
+        nodes[i].addEventListener('click', function () { openStore('skins'); });
+      }
+    });
 
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && shop && shop.classList.contains('active')) {
+      if (ev.key === 'Escape' && isOpen()) {
         ev.stopPropagation();
-        closePanel();
-        return;
+        closeStore();
       }
-      if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
-      var target = ev.target;
-      if (!target || !target.closest || !target.closest('.home-center-skins')) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      openPanel('acc');
     }, true);
   }
 
   function boot() {
     captureModel();
-    intercept();
+    build();
+    wireMenu();
     var tries = 0;
     var poll = setInterval(function () {
-      if (captureModel() || ++tries > 120) clearInterval(poll);
+      var m = captureModel();
+      if (m) {
+        wrapEquip(m);
+        refresh();
+        if (++tries > 4) {
+          clearInterval(poll);
+          releaseModelHooks();
+        }
+      } else if (++tries > 160) {
+        clearInterval(poll);
+        releaseModelHooks();
+      }
     }, 250);
     loadCatalogue().catch(function () {});
   }
 
-  window.addEventListener('load', function () {
-    if (model) releaseModelHooks();
-  });
-
-  // Small handle for the browser tests: they equip through the same path the
-  // panel uses and check what the client actually applied.
-  window.__wdShop = { apply: apply, equipped: equipped, open: openPanel };
+  // Small handle for the browser tests: they pick through the same path the
+  // store uses and check what the client actually applied.
+  window.__wdShop = {
+    open: openStore,
+    close: closeStore,
+    equipped: equipped,
+    current: function () { return currentPick(); },
+    label: function () { return label(currentPick()); },
+    select: function () { return equip(currentPick()); }
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);

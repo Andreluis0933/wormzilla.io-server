@@ -88,16 +88,25 @@ bundle minificado em `js/0tEwHoKWpm.js`; o servidor é Node em `server/`.
 - `media/registry.wormzilla` aponta o atlas com `?v=<sha1 curto>`
   (`build_registry.py`): estático é servido com cache de 1h, e sem isso um
   cliente com o atlas antigo leria os offsets novos em pixels velhos.
-- Item de cabeça (chapéus) saiu da tela de escolha: `GROUPS` em
-  `js/wormdoce-store.js` não tem `hats`, o preview do tile não desenha chapéu e
-  `#store-hat` (modal do bundle) fica escondido no `style.css`. O chapéu já
+- Item de cabeça (chapéus) saiu da loja: `#store-hat` fica escondido no
+  `style.css` e `GROUPS` em `js/wormdoce-store.js` não tem `hats`. O chapéu já
   equipado continua sendo renderizado pelo cliente.
-- A tela de escolha (`#wdShop`, em `js/wormdoce-store.js`) agora são duas abas
-  no topo (`#wdTabAcc`/`#wdTabSkins`), a grade embaixo e o `#wdShopClose` (×)
-  para voltar ao menu. Ela abre pelo clique na minhoca do menu
-  (`.home-center-skins`), pelas setas do carrossel (direto em Skins) e pelo
-  botão `.store-btn`; a captura de clique é na fase de captura para o bundle não
-  abrir o modal dele.
+- A **loja é a tela do próprio bundle** (`#wzs-store`): rail de categorias
+  (`#wzsSkinCats` / `#wzsAccGroups`), carrossel com preview animado, setas e o
+  `Pa` do cliente. Não existe painel nosso por cima. `js/wormdoce-store.js` só
+  cobre o que o bundle não faz: persiste em `/api/select-property`, troca a
+  barra de carrinho/moeda falsa (`Add`/`Remove`/`Buy`/`Get Coins`/`wzsPay`) por
+  um botão `Selecionar` que vira `Equipado`, renomeia rótulos para PT e abre a
+  tela pela minhoca do menu (`.home-center-skins`), pelas setas do carrossel
+  (direto em Skins) e pelo `.store-btn` (do bundle). Esc e clique no dim fecham.
+- Navegar na loja é **só preview**: o bundle chama `Pa` a cada item e esse call
+  fica bloqueado (flag `committing`) até o jogador clicar `Selecionar` — sem
+  isso qualquer passeio de carrossel já salvava a skin.
+- A loja vive dentro de `#stage`, que é escalado por `transform` para caber na
+  tela (design ~1786px). Por isso **não** colocar `@media` redimensionando
+  `#wzsSkinCanvas`/`#wzsAccCanvas`: canvas com largura 0 no boot quebra o init do
+  preview (`TypeError ... reading 'ja'`) e a tela toda fica em "Loading...".
+- `#wzsCoins`/wallet continuam escondidos: o jogo não vende nada.
 
 ## Protocolo (Seção 11 = dados do meu jogador)
 

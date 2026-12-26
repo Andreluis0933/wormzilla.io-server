@@ -5159,201 +5159,65 @@ body.auth-locked #wz-center-loader .wzil-wrap {
   border-radius: 50%;
 }
 
-/* =============== SHOP PANEL (overlays the start screen) =============== */
-/* The bundled full screen store is retired: it never saved anything and put a
-   fake wallet in front of the player. Its markup stays in the DOM (the client
-   initialises against it) but is never shown. */
-#wzs-store {
-  display: none !important;
-}
-
-#wdShop {
-  position: fixed;
-  inset: 0;
-  z-index: 10050;
-  display: none;
-}
-#wdShop.active {
-  display: block;
-}
-#wdShop .wd-dim {
-  position: absolute;
-  inset: 0;
-  background: rgba(6, 4, 20, 0.45);
-}
-
-.wd-panel {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  width: min(640px, calc(100vw - 20px));
-  max-height: min(60vh, 520px);
-  border-radius: 20px;
-  border: 2px solid #0b0616;
-  background: linear-gradient(180deg, #35134f 0%, #1b0a2c 100%);
-  box-shadow: 0 0 0 2px #a45cff44, 0 18px 44px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 #ffffff1f;
-  color: #fff;
-  overflow: hidden;
-  animation: wdPanelIn 0.16s ease-out;
-}
-
-@keyframes wdPanelIn {
-  from { opacity: 0; transform: translate(-50%, 10px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
-}
-
-.wd-panel-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  background: linear-gradient(180deg, #ffffff14, #0000);
-  border-bottom: 2px solid #0b0616;
-}
-
-.wd-tabs {
-  display: flex;
-  flex: 1 1 auto;
-  gap: 8px;
-  min-width: 0;
-}
-.wd-tab {
-  height: 38px;
-  padding: 0 18px;
-  border-radius: 11px 11px 0 0;
-  border: 1.5px solid #0b0616;
-  border-bottom: 0;
-  background: linear-gradient(180deg, #5a2a86, #2a1040);
-  color: #d9b8ff;
-  font: 900 15px/1 Inter, system-ui, sans-serif;
-  letter-spacing: 0.3px;
-  cursor: pointer;
-  transition: transform 0.12s, filter 0.12s, color 0.12s;
-}
-.wd-tab:hover {
-  filter: brightness(1.12);
-  color: #fff;
-}
-.wd-tab.is-on {
-  background: linear-gradient(180deg, #a45cff, #5c1fb8);
-  color: #9cff68;
-  box-shadow: 0 0 0 2px #a45cff44, inset 0 1px 0 #ffffff33;
-}
-.wd-panel-close {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  margin-left: auto;
-  border-radius: 11px;
-  border: 1.5px solid #0b0616;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition: transform 0.12s, filter 0.12s;
-  color: #ffe0b3;
-  font: 900 20px/1 Inter, system-ui, sans-serif;
-  background: linear-gradient(180deg, #ff7ba8, #c41f5b);
-  box-shadow: 0 3px 0 #7d1139;
-}
-.wd-panel-close:hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-}
-.wd-panel-close:active {
-  transform: translateY(1px);
-}
-
-.wd-panel-body {
-  padding: 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-.wd-group + .wd-group {
-  margin-top: 12px;
-}
-.wd-group-title {
-  margin: 0 0 6px;
-  font: 900 13px/1 Inter, system-ui, sans-serif;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: #d9b8ff;
-}
-.wd-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
-  gap: 7px;
-}
-.wd-item {
-  position: relative;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  padding: 2px;
-  border-radius: 12px;
-  border: 2px solid #0b0616;
-  background: #ffffff0f;
-  cursor: pointer;
-  transition: transform 0.1s, background 0.1s, box-shadow 0.1s;
-}
-.wd-item:hover {
-  background: #ffffff1f;
-  transform: translateY(-1px);
-}
-.wd-item.is-on {
-  border-color: #9cff68;
-  background: #9cff6820;
-  box-shadow: 0 0 0 2px #9cff6855, 0 0 14px #9cff6844;
-}
-.wd-item.is-on:after {
-  content: "";
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #9cff68;
-  box-shadow: 0 0 6px #9cff68;
-}
-.wd-item-art {
-  width: 100%;
-  height: auto;
-}
-.wd-item.is-none {
-  background: #ffffff08;
-}
-.wd-none-mark {
-  font: 900 22px/1 Inter, system-ui, sans-serif;
-  color: #b58fe0;
-}
-
-@media (max-width: 560px) {
-  .wd-panel {
-    width: calc(100vw - 12px);
-    max-height: 64vh;
-    bottom: 8px;
-  }
-  .wd-panel-body {
-    padding: 10px;
-  }
-  .wd-grid {
-    grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
-    gap: 6px;
-  }
-  .wd-tab {
-    padding: 0 12px;
-    font-size: 14px;
-  }
-}
-
 /* Head items (hats) are not offered in the choice screen: the bundle's own
    store tab is hidden too, so there is no path to pick one. */
 #store-hat {
   display: none !important;
 }
+
+/* =============== STORE (the screen shipped with the client) =============== */
+/* Every item in this game is free, so the upstream cart/coin chrome (Add,
+   Remove, Buy, Get Coins, the coin packs) is retired. What stays is the original
+   layout -- category rail, carousel, live worm preview -- plus one Select
+   button that saves the pick. */
+#wzsSkinMeta,
+#wzsAccMeta,
+#wzsSkinAdd,
+#wzsSkinRemove,
+#wzsAccAdd,
+#wzsAccRemove,
+#wzsSkinLocked,
+#wzsAccLocked,
+#wzsSkinnotice,
+#wzsAksnotice,
+#skin-buybar,
+#acc-buybar,
+#wzsPay {
+  display: none !important;
+}
+
+.wzs-pick {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #000;
+  background: #1e0a2e;
+  color: #ede7ff;
+  font: 900 15px/1.2 Inter, system-ui, sans-serif;
+}
+
+.wzs-pick-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the bundle ships this button hidden; here it is the only action */
+.wzs-select {
+  display: inline-block;
+}
+.wzs-select.is-on {
+  background: linear-gradient(180deg, #42ff7b 0%, #00c95a 100%);
+  color: #04310f;
+  cursor: default;
+}
+.wzs-select.is-on:hover,
+.wzs-select.is-on:active {
+  filter: none;
+  transform: none;
+}
+
+
+
