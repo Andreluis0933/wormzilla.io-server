@@ -135,6 +135,9 @@ As contas que estão no ar hoje vivem na **camada da máquina em execução**, n
 na imagem, então o passo 1 não é opcional:
 
 ```sh
+# 0. o que já existe? (se já houver volume, pule o passo 2 e use esse nome)
+fly volumes list -a wormdoce-io
+
 # 1. backup do banco que está rodando (antes de qualquer deploy)
 fly ssh console -a wormdoce-io -C "cat /app/server/db/game.db.bin" > backup-game.db.bin
 
